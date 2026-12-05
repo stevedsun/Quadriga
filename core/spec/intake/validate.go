@@ -1,4 +1,4 @@
-package spec
+package intake
 
 import (
 	"encoding/json"

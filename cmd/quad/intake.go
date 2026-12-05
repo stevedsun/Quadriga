@@ -2,90 +2,57 @@ package main
 
 import (
 	"encoding/json"
-	"flag"
 	"fmt"
 	"os"
 	"strings"
 
-	"quadriga/core/spec"
+	"github.com/stevedsun/quadriga/core/spec/intake"
 )
 
-// intakeOptions carries the global flags for the intake command group.
-type intakeOptions struct {
-	file    *string
-	json    *bool
-	noColor *bool
-	tree    *bool
-}
-
-// runIntake dispatches the intake command group: init, validate, show, diff
-// (F-02 section 4.1). Flags are accepted on either side of the subcommand,
-// so both `quad intake validate --file x.yaml` and `quad intake --file x.yaml
-// validate` work.
-func runIntake(args []string) int {
-	subs := []string{"init", "validate", "show", "diff"}
-	var sub string
-	var rest []string
-	for i, a := range args {
-		if containsArg(subs, a) && !strings.HasPrefix(a, "-") {
-			sub = a
-			rest = make([]string, 0, len(args)-1)
-			rest = append(rest, args[:i]...)
-			rest = append(rest, args[i+1:]...)
-			break
-		}
-	}
-	if sub == "" {
+// cmdIntake dispatches the intake command group (F-02 section 4.1):
+//
+//	quad intake init                   generate an annotated skeleton
+//	quad intake validate               three validation levels, current level
+//	quad intake show [--tree]          steps, artifacts, dependencies
+//	quad intake diff <a> <b>           compare two intake versions
+//
+// The global --file flag addresses the intake file; for intake commands it
+// defaults to intake.yaml instead of quadriga.yaml.
+func cmdIntake(g globals, args []string) int {
+	if len(args) == 0 {
 		fmt.Fprintln(os.Stderr, "quad intake: expected one of init, validate, show, diff")
-		usage()
-		return exitUsage
+		return exitSpecInvalid
 	}
+	sub, rest := args[0], args[1:]
+	flags, positional := parseCommandFlags(rest, map[string]bool{"tree": true})
 
-	fs := flag.NewFlagSet("quad intake "+sub, flag.ContinueOnError)
-	fs.SetOutput(os.Stderr)
-	opts := intakeOptions{
-		file:    fs.String("file", spec.DefaultFileName, "intake file path"),
-		json:    fs.Bool("json", false, "machine-readable output for CI"),
-		noColor: fs.Bool("no-color", false, "disable colored output"),
-		tree:    fs.Bool("tree", false, "include the dependency tree"),
+	file := g.file
+	if !g.fileSet {
+		file = intake.DefaultFileName
 	}
-	if err := fs.Parse(rest); err != nil {
-		return exitUsage
-	}
-
-	colorEnabled = !*opts.noColor && os.Getenv("NO_COLOR") == "" && isTerminal(os.Stdout)
+	useColor := !g.noColor && isTerminal(os.Stdout)
 
 	switch sub {
 	case "init":
-		return intakeInit(opts)
+		return intakeInit(file, g.json)
 	case "validate":
-		return intakeValidate(opts)
+		return intakeValidate(file, g.json, useColor)
 	case "show":
-		return intakeShow(opts)
+		return intakeShow(file, g.json, useColor, flags["tree"])
 	case "diff":
-		return intakeDiff(opts, fs.Args())
+		return intakeDiff(positional, g.json, useColor)
 	}
-	return exitUsage // unreachable
+	fmt.Fprintf(os.Stderr, "quad intake: unknown subcommand %q\n", sub)
+	return exitSpecInvalid
 }
 
-func containsArg(list []string, v string) bool {
-	for _, s := range list {
-		if s == v {
-			return true
-		}
-	}
-	return false
-}
-
-// loadValid loads and validates a file, printing errors when the file is
-// invalid. ok is false when the caller must stop with exitInvalid.
-func loadValid(path string, opts intakeOptions, quiet bool) (*spec.Document, *spec.Report, bool) {
-	doc, issues := spec.Load(path)
-	rep := spec.Validate(doc, issues)
+// loadIntake reads and validates an intake file, printing the report when the
+// file is invalid. ok is false when the caller must stop with exitSpecInvalid.
+func loadIntake(path string, jsonOut, useColor bool) (*intake.Document, *intake.Report, bool) {
+	doc, issues := intake.Load(path)
+	rep := intake.Validate(doc, issues)
 	if !rep.Valid {
-		if !quiet {
-			printReport(rep, opts)
-		}
+		printIntakeReport(rep, jsonOut, useColor)
 		return nil, rep, false
 	}
 	return doc, rep, true
@@ -95,87 +62,77 @@ func loadValid(path string, opts intakeOptions, quiet bool) (*spec.Document, *sp
 // quad intake init
 // ---------------------------------------------------------------------------
 
-func intakeInit(opts intakeOptions) int {
-	if err := spec.WriteSkeleton(*opts.file, "my-process"); err != nil {
+func intakeInit(file string, jsonOut bool) int {
+	if err := intake.WriteSkeleton(file, "my-process"); err != nil {
 		fmt.Fprintf(os.Stderr, "quad intake init: %v\n", err)
-		return exitInvalid
+		return exitSpecInvalid
 	}
-	if *opts.json {
-		emitJSON(map[string]any{"wrote": *opts.file, "level": string(spec.LevelDraft)})
-		return exitOK
+	if jsonOut {
+		emitIntakeJSON(map[string]any{"wrote": file, "level": string(intake.LevelDraft)})
+		return exitSuccess
 	}
-	fmt.Printf("wrote %s (placeholders only — no fictional business content)\n", *opts.file)
-	fmt.Printf("next: fill in the steps, then run %s\n",
-		colorize(ansiCyan, "quad intake validate --file "+*opts.file))
-	return exitOK
+	fmt.Printf("wrote %s (placeholders only — no fictional business content)\n", file)
+	fmt.Printf("next: quad intake validate --file %s\n", file)
+	return exitSuccess
 }
 
 // ---------------------------------------------------------------------------
 // quad intake validate
 // ---------------------------------------------------------------------------
 
-func intakeValidate(opts intakeOptions) int {
-	doc, issues := spec.Load(*opts.file)
-	rep := spec.Validate(doc, issues)
-	if *opts.json {
-		emitJSON(rep)
-	} else {
-		printReport(rep, opts)
-	}
+func intakeValidate(file string, jsonOut, useColor bool) int {
+	doc, issues := intake.Load(file)
+	rep := intake.Validate(doc, issues)
+	printIntakeReport(rep, jsonOut, useColor)
 	if !rep.Valid {
-		return exitInvalid
+		return exitSpecInvalid
 	}
-	return exitOK
+	return exitSuccess
 }
 
-// printReport renders a validation report in the documented shape:
+// printIntakeReport renders a validation report in the documented shape:
 //
 //	level: analyzable
 //	blockers for plannable:
 //	  - steps[3].context_cost: missing (needed for window split estimate)
-func printReport(rep *spec.Report, opts intakeOptions) {
-	digest := rep.Digest
-	if len(digest) > 20 {
-		digest = digest[:20] + "…"
+func printIntakeReport(rep *intake.Report, jsonOut, useColor bool) {
+	if jsonOut {
+		emitIntakeJSON(rep)
+		return
 	}
-	fmt.Printf("%s  %s\n", rep.Path, colorize(ansiDim, digest))
+	ui := uiFor(useColor)
+	fmt.Printf("%s  %s\n", rep.Path, ui.dim(shortDigest(rep.Digest)))
 
-	switch rep.Level {
-	case spec.LevelInvalid:
-		fmt.Printf("level: %s\n", colorize(ansiRed, string(spec.LevelInvalid)))
-	default:
-		fmt.Printf("level: %s\n", colorLevel(rep.Level))
-	}
-
-	if rep.Level == spec.LevelInvalid {
+	if rep.Level == intake.LevelInvalid {
+		fmt.Printf("level: %s\n", ui.red(string(intake.LevelInvalid)))
 		fmt.Println("errors:")
 		for _, e := range rep.Errors {
-			fmt.Printf("  - %s\n", colorize(ansiRed, e.String()))
+			fmt.Printf("  - %s\n", ui.red(e.String()))
 			if e.Suggestion != "" {
-				fmt.Printf("      %s %s\n", colorize(ansiDim, "→"), e.Suggestion)
+				fmt.Printf("      %s %s\n", ui.dim("→"), e.Suggestion)
 			}
 		}
 		return
 	}
 
+	fmt.Printf("level: %s\n", ui.level(rep.Level))
 	if rep.NextLevel != "" && len(rep.Blockers) > 0 {
 		fmt.Printf("blockers for %s:\n", rep.NextLevel)
 		for _, b := range rep.Blockers {
 			fmt.Printf("  - %s\n", b.String())
 			if b.Suggestion != "" {
-				fmt.Printf("      %s %s\n", colorize(ansiDim, "→"), b.Suggestion)
+				fmt.Printf("      %s %s\n", ui.dim("→"), b.Suggestion)
 			}
 		}
-	} else if rep.Level == spec.LevelPlannable {
-		fmt.Printf("%s\n", colorize(ansiGreen, "plannable — ready for spec generation (F-04)"))
+	} else if rep.Level == intake.LevelPlannable {
+		fmt.Printf("%s\n", ui.green("plannable — ready for spec generation (F-04)"))
 	}
-
 	if len(rep.Warnings) > 0 {
 		fmt.Println("warnings:")
 		for _, w := range rep.Warnings {
-			fmt.Printf("  - %s\n", colorize(ansiYellow, w.String()))
+			fmt.Printf("  - %s\n", ui.yellow(w.String()))
 			if w.Suggestion != "" {
-				fmt.Printf("      %s %s\n", colorize(ansiDim, "→"), w.Suggestion)
+				fmt.Printf("      %s %s\n", ui.dim("→"), w.Suggestion)
 			}
 		}
 	}
@@ -185,17 +142,17 @@ func printReport(rep *spec.Report, opts intakeOptions) {
 // quad intake show [--tree]
 // ---------------------------------------------------------------------------
 
-func intakeShow(opts intakeOptions) int {
-	doc, rep, ok := loadValid(*opts.file, opts, false)
+func intakeShow(file string, jsonOut, useColor, tree bool) int {
+	doc, rep, ok := loadIntake(file, jsonOut, useColor)
 	if !ok {
-		return exitInvalid
+		return exitSpecInvalid
 	}
-	if *opts.json {
-		emitJSON(buildShowView(doc, rep, *opts.tree))
-		return exitOK
+	if jsonOut {
+		emitIntakeJSON(buildShowView(doc, rep, tree))
+		return exitSuccess
 	}
-	renderShow(doc, rep, *opts.tree)
-	return exitOK
+	renderShow(doc, rep, useColor, tree)
+	return exitSuccess
 }
 
 // showView is the stable JSON shape of the show output.
@@ -205,13 +162,13 @@ type showView struct {
 		Owner   string `json:"owner,omitempty"`
 		Version *int   `json:"version,omitempty"`
 	} `json:"intake"`
-	File   string      `json:"file"`
-	Digest string      `json:"intake_digest"`
-	Level  spec.Level  `json:"level"`
-	Counts spec.Counts `json:"counts"`
-	Inputs []string    `json:"inputs,omitempty"`
-	Steps  []showStep  `json:"steps"`
-	Edges  []string    `json:"edges,omitempty"`
+	File   string        `json:"file"`
+	Digest string        `json:"intake_digest"`
+	Level  intake.Level  `json:"level"`
+	Counts intake.Counts `json:"counts"`
+	Inputs []string      `json:"inputs,omitempty"`
+	Steps  []showStep    `json:"steps"`
+	Edges  []string      `json:"edges,omitempty"`
 }
 
 type showStep struct {
@@ -227,7 +184,7 @@ type showStep struct {
 	Needs       []string `json:"needs,omitempty"`
 }
 
-func buildShowView(d *spec.Document, rep *spec.Report, tree bool) *showView {
+func buildShowView(d *intake.Document, rep *intake.Report, tree bool) *showView {
 	v := &showView{}
 	v.Intake.Name = d.Intake.Metadata.Name
 	v.Intake.Owner = d.Intake.Metadata.Owner
@@ -241,7 +198,7 @@ func buildShowView(d *spec.Document, rep *spec.Report, tree bool) *showView {
 	}
 	for _, s := range d.Intake.Steps {
 		row := showStep{ID: s.ID, Title: s.Title, Actor: s.Actor, HumanCheck: s.HumanChecked()}
-		row.Destination, _ = spec.ActorDestination(s.Actor)
+		row.Destination, _ = intake.ActorDestination(s.Actor)
 		if s.Verify != nil {
 			row.Verify = s.Verify.Kind
 		}
@@ -252,18 +209,19 @@ func buildShowView(d *spec.Document, rep *spec.Report, tree bool) *showView {
 			row.Out = append(row.Out, o.Name)
 		}
 		row.Permissions = s.Permissions
-		row.Needs = spec.Needs(d.Intake, s.ID)
+		row.Needs = intake.Needs(d.Intake, s.ID)
 		v.Steps = append(v.Steps, row)
 	}
 	if tree {
-		for _, e := range spec.Edges(d.Intake) {
+		for _, e := range intake.Edges(d.Intake) {
 			v.Edges = append(v.Edges, e.String())
 		}
 	}
 	return v
 }
 
-func renderShow(d *spec.Document, rep *spec.Report, tree bool) {
+func renderShow(d *intake.Document, rep *intake.Report, useColor, tree bool) {
+	ui := uiFor(useColor)
 	in := d.Intake
 	header := "intake: " + in.Metadata.Name
 	if in.Metadata.Version != nil {
@@ -273,13 +231,9 @@ func renderShow(d *spec.Document, rep *spec.Report, tree bool) {
 		header += " · owner: " + in.Metadata.Owner
 	}
 	fmt.Println(header)
-	digest := d.Digest
-	if len(digest) > 20 {
-		digest = digest[:20] + "…"
-	}
-	fmt.Printf("file: %s · %s\n", d.Path, colorize(ansiDim, digest))
+	fmt.Printf("file: %s · %s\n", d.Path, ui.dim(shortDigest(d.Digest)))
 	fmt.Printf("level: %s · steps: %d · human gates: %d · artifacts: %d\n",
-		colorLevel(rep.Level), rep.Counts.Steps, rep.Counts.HumanGates, rep.Counts.Artifacts)
+		ui.level(rep.Level), rep.Counts.Steps, rep.Counts.HumanGates, rep.Counts.Artifacts)
 	fmt.Println()
 
 	// Steps table.
@@ -290,7 +244,7 @@ func renderShow(d *spec.Document, rep *spec.Report, tree bool) {
 			verify = s.Verify.Kind
 		}
 		human := "-"
-		if s.Actor == spec.ActorHuman || s.HumanChecked() {
+		if s.Actor == intake.ActorHuman || s.HumanChecked() {
 			human = "yes"
 		}
 		rows = append(rows, []string{
@@ -304,8 +258,8 @@ func renderShow(d *spec.Document, rep *spec.Report, tree bool) {
 	// Artifacts table.
 	var arows [][]string
 	for _, g := range in.Inputs {
-		consumers := make([]string, 0)
-		for _, e := range spec.Edges(in) {
+		var consumers []string
+		for _, e := range intake.Edges(in) {
 			if e.FromGlobal() && e.Artifact == g.Name {
 				consumers = append(consumers, e.To)
 			}
@@ -314,7 +268,7 @@ func renderShow(d *spec.Document, rep *spec.Report, tree bool) {
 		if g.Format != "" {
 			typ += "/" + g.Format
 		}
-		arows = append(arows, []string{g.Name, typ, "(input)", joinSorted(consumers)})
+		arows = append(arows, []string{g.Name, typ, "(input)", dashIfEmpty(consumers)})
 	}
 	for _, s := range in.Steps {
 		for _, o := range s.Out {
@@ -322,9 +276,8 @@ func renderShow(d *spec.Document, rep *spec.Report, tree bool) {
 			if o.Format != "" {
 				typ += "/" + o.Format
 			}
-			consumers := spec.Consumers(in, s.ID, o.Name)
 			cons := "-"
-			if len(consumers) > 0 {
+			if consumers := intake.Consumers(in, s.ID, o.Name); len(consumers) > 0 {
 				cons = strings.Join(consumers, ",")
 			}
 			arows = append(arows, []string{o.Name, typ, s.ID, cons})
@@ -336,13 +289,13 @@ func renderShow(d *spec.Document, rep *spec.Report, tree bool) {
 	if tree {
 		fmt.Println()
 		fmt.Println("tree:")
-		for _, e := range spec.Edges(in) {
+		for _, e := range intake.Edges(in) {
 			fmt.Printf("  %s\n", e)
 		}
 	}
 }
 
-func joinNames(decls []spec.ArtifactDecl) string {
+func joinNames(decls []intake.ArtifactDecl) string {
 	names := make([]string, len(decls))
 	for i, a := range decls {
 		names[i] = a.Name
@@ -350,41 +303,52 @@ func joinNames(decls []spec.ArtifactDecl) string {
 	return strings.Join(names, ",")
 }
 
-func joinSorted(ids []string) string {
-	if len(ids) == 0 {
+func dashIfEmpty(list []string) string {
+	if len(list) == 0 {
 		return "-"
 	}
-	return strings.Join(ids, ",")
+	return strings.Join(list, ",")
 }
 
 // ---------------------------------------------------------------------------
 // quad intake diff <a> <b>
 // ---------------------------------------------------------------------------
 
-func intakeDiff(opts intakeOptions, args []string) int {
+func intakeDiff(args []string, jsonOut, useColor bool) int {
 	if len(args) != 2 {
 		fmt.Fprintln(os.Stderr, "quad intake diff: expected two file paths")
-		return exitUsage
+		return exitSpecInvalid
 	}
-	docs := make([]*spec.Document, 2)
-	reps := make([]*spec.Report, 2)
-	for i, p := range args {
-		d, r, ok := loadValid(p, opts, false)
-		if !ok {
-			return exitInvalid
+	// A diff compares two explicit files; each side must load and validate
+	// like `quad intake validate` does.
+	side := func(path string) (*intake.Document, *intake.Report, bool) {
+		doc, issues := intake.Load(path)
+		rep := intake.Validate(doc, issues)
+		if !rep.Valid {
+			printIntakeReport(rep, jsonOut, useColor)
+			return nil, rep, false
 		}
-		docs[i], reps[i] = d, r
+		return doc, rep, true
 	}
-	res := spec.Diff(docs[0], docs[1], reps[0].Level, reps[1].Level)
-	if *opts.json {
-		emitJSON(res)
-		return exitOK
+	docA, repA, ok := side(args[0])
+	if !ok {
+		return exitSpecInvalid
 	}
-	renderDiff(res, args)
-	return exitOK
+	docB, repB, ok := side(args[1])
+	if !ok {
+		return exitSpecInvalid
+	}
+	res := intake.Diff(docA, docB, repA.Level, repB.Level)
+	if jsonOut {
+		emitIntakeJSON(res)
+		return exitSuccess
+	}
+	renderDiff(res, args, useColor)
+	return exitSuccess
 }
 
-func renderDiff(res *spec.DiffResult, args []string) {
+func renderDiff(res *intake.DiffResult, args []string, useColor bool) {
+	ui := uiFor(useColor)
 	if res.Empty() {
 		fmt.Printf("no structural changes between %s and %s\n", args[0], args[1])
 		return
@@ -393,19 +357,19 @@ func renderDiff(res *spec.DiffResult, args []string) {
 	if len(res.StepsAdded) > 0 || len(res.StepsRemoved) > 0 {
 		fmt.Println("steps:")
 		for _, s := range res.StepsAdded {
-			fmt.Printf("  %s %s  %s\n", colorize(ansiGreen, "+"), s.ID, s.Title)
+			fmt.Printf("  %s %s  %s\n", ui.green("+"), s.ID, s.Title)
 		}
 		for _, s := range res.StepsRemoved {
-			fmt.Printf("  %s %s  %s\n", colorize(ansiRed, "-"), s.ID, s.Title)
+			fmt.Printf("  %s %s  %s\n", ui.red("-"), s.ID, s.Title)
 		}
 	}
 	if len(res.ArtifactsAdded) > 0 || len(res.ArtifactsRemoved) > 0 {
 		fmt.Println("artifacts:")
 		for _, a := range res.ArtifactsAdded {
-			fmt.Printf("  %s %s.%s\n", colorize(ansiGreen, "+"), a.Step, a.Name)
+			fmt.Printf("  %s %s.%s\n", ui.green("+"), a.Step, a.Name)
 		}
 		for _, a := range res.ArtifactsRemoved {
-			fmt.Printf("  %s %s.%s\n", colorize(ansiRed, "-"), a.Step, a.Name)
+			fmt.Printf("  %s %s.%s\n", ui.red("-"), a.Step, a.Name)
 		}
 	}
 	if len(res.Changes) > 0 {
@@ -413,15 +377,15 @@ func renderDiff(res *spec.DiffResult, args []string) {
 		for _, c := range res.Changes {
 			line := fmt.Sprintf("  ~ %s: %s -> %s", c.Path, c.Before, c.After)
 			if c.Comment != "" {
-				line += "  " + colorize(ansiYellow, "["+c.Comment+"]")
+				line += "  " + ui.yellow("["+c.Comment+"]")
 			}
 			fmt.Println(line)
 		}
 	}
 	if res.LevelA != res.LevelB {
-		fmt.Printf("level: %s -> %s\n", colorLevel(res.LevelA), colorLevel(res.LevelB))
+		fmt.Printf("level: %s -> %s\n", ui.level(res.LevelA), ui.level(res.LevelB))
 	} else {
-		fmt.Printf("level: %s (unchanged)\n", colorLevel(res.LevelB))
+		fmt.Printf("level: %s (unchanged)\n", ui.level(res.LevelB))
 	}
 }
 
@@ -470,15 +434,23 @@ func renderTable(headers []string, rows [][]string) string {
 	return b.String()
 }
 
-func emitJSON(v any) {
+func emitIntakeJSON(v any) {
 	enc := json.NewEncoder(os.Stdout)
 	enc.SetIndent("", "  ")
 	_ = enc.Encode(v)
 }
 
-// ANSI color support. Colors are off by default when stdout is not a
-// terminal, when NO_COLOR is set, or when --no-color is passed.
-var colorEnabled bool
+func shortDigest(digest string) string {
+	if len(digest) > 20 {
+		return digest[:20] + "…"
+	}
+	return digest
+}
+
+// ui carries the color decision for one rendering pass.
+type ui struct{ color bool }
+
+func uiFor(color bool) ui { return ui{color: color} }
 
 const (
 	ansiRed    = "\033[31m"
@@ -489,32 +461,28 @@ const (
 	ansiReset  = "\033[0m"
 )
 
-func colorize(code, s string) string {
-	if !colorEnabled {
+func (u ui) wrap(code, s string) string {
+	if !u.color {
 		return s
 	}
 	return code + s + ansiReset
 }
 
-func colorLevel(l spec.Level) string {
+func (u ui) red(s string) string    { return u.wrap(ansiRed, s) }
+func (u ui) green(s string) string  { return u.wrap(ansiGreen, s) }
+func (u ui) yellow(s string) string { return u.wrap(ansiYellow, s) }
+func (u ui) dim(s string) string    { return u.wrap(ansiDim, s) }
+
+func (u ui) level(l intake.Level) string {
 	switch l {
-	case spec.LevelInvalid:
-		return colorize(ansiRed, string(l))
-	case spec.LevelDraft:
-		return colorize(ansiYellow, string(l))
-	case spec.LevelAnalyzable:
-		return colorize(ansiCyan, string(l))
-	case spec.LevelPlannable:
-		return colorize(ansiGreen, string(l))
+	case intake.LevelInvalid:
+		return u.red(string(l))
+	case intake.LevelDraft:
+		return u.wrap(ansiYellow, string(l))
+	case intake.LevelAnalyzable:
+		return u.wrap(ansiCyan, string(l))
+	case intake.LevelPlannable:
+		return u.green(string(l))
 	}
 	return string(l)
-}
-
-// isTerminal reports whether f is attached to a character device.
-func isTerminal(f *os.File) bool {
-	fi, err := f.Stat()
-	if err != nil {
-		return false
-	}
-	return fi.Mode()&os.ModeCharDevice != 0
 }

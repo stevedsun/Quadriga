@@ -1,6 +1,7 @@
-// Smoke tests for the quad CLI shell. The contract logic lives in
-// core/spec; these tests pin the command surface: flags, exit codes, and
-// the text and JSON renderings.
+// Smoke tests for the intake command group (F-02). The contract logic lives
+// in core/spec/intake; these tests pin the command surface: flags, exit
+// codes, and the text and JSON renderings, following the F-01 CLI test
+// conventions (run + t.Chdir).
 package main
 
 import (
@@ -12,8 +13,8 @@ import (
 	"testing"
 )
 
-// capture collects everything fn writes to stdout and stderr.
-func capture(t *testing.T, fn func()) string {
+// captureOutErr collects everything fn writes to stdout and stderr.
+func captureOutErr(t *testing.T, fn func()) string {
 	t.Helper()
 	oldOut, oldErr := os.Stdout, os.Stderr
 	r, w, err := os.Pipe()
@@ -21,7 +22,6 @@ func capture(t *testing.T, fn func()) string {
 		t.Fatal(err)
 	}
 	os.Stdout, os.Stderr = w, w
-	colorEnabled = false
 	fn()
 	_ = w.Close()
 	os.Stdout, os.Stderr = oldOut, oldErr
@@ -32,86 +32,76 @@ func capture(t *testing.T, fn func()) string {
 	return string(data)
 }
 
-const coreFixture = "../../core/spec/testdata/"
+const intakeFixture = "../../core/spec/intake/testdata/"
 
-func TestInitThenValidate(t *testing.T) {
-	dir := t.TempDir()
-	path := filepath.Join(dir, "intake.yaml")
-
-	out := capture(t, func() {
-		if code := runIntake([]string{"init", "--file", path, "--no-color"}); code != exitOK {
-			t.Errorf("init exit = %d, want 0", code)
+// TestIntakeInitThenValidate covers the F-02 happy path: init writes a
+// skeleton that validates at the draft level, and init never overwrites.
+func TestIntakeInitThenValidate(t *testing.T) {
+	t.Chdir(t.TempDir())
+	if code := run([]string{"intake", "init"}); code != exitSuccess {
+		t.Fatalf("intake init exit = %d, want %d", code, exitSuccess)
+	}
+	if _, err := os.Stat("intake.yaml"); err != nil {
+		t.Fatalf("intake init did not write intake.yaml: %v", err)
+	}
+	out := captureOutErr(t, func() {
+		if code := run([]string{"intake", "validate"}); code != exitSuccess {
+			t.Errorf("intake validate exit = %d, want %d (a draft is valid)", code, exitSuccess)
 		}
 	})
-	if !strings.Contains(out, "wrote "+path) {
-		t.Errorf("init output: %q", out)
+	if !strings.Contains(out, "level: draft") || !strings.Contains(out, "blockers for analyzable") {
+		t.Errorf("validate output:\n%s", out)
 	}
-	if _, err := os.Stat(path); err != nil {
-		t.Fatalf("skeleton not written: %v", err)
-	}
-
 	// init never overwrites history.
-	out = capture(t, func() {
-		if code := runIntake([]string{"init", "--file", path}); code != exitInvalid {
-			t.Errorf("second init exit = %d, want 1", code)
+	out = captureOutErr(t, func() {
+		if code := run([]string{"intake", "init"}); code != exitSpecInvalid {
+			t.Errorf("second intake init exit = %d, want %d", code, exitSpecInvalid)
 		}
 	})
 	if !strings.Contains(out, "already exists") {
 		t.Errorf("second init output: %q", out)
 	}
-
-	out = capture(t, func() {
-		if code := runIntake([]string{"validate", "--file", path, "--no-color"}); code != exitOK {
-			t.Errorf("validate exit = %d, want 0 (a draft is valid)", code)
-		}
-	})
-	if !strings.Contains(out, "level: draft") || !strings.Contains(out, "blockers for analyzable") {
-		t.Errorf("validate output: %q", out)
-	}
 }
 
-func TestValidateInvalidFileExitsOne(t *testing.T) {
-	dir := t.TempDir()
-	path := filepath.Join(dir, "intake.yaml")
+// TestIntakeValidateRejectsInvalidFile pins the exit code contract: an L1/L2
+// failure exits 1 and the error points at steps[i].field.
+func TestIntakeValidateRejectsInvalidFile(t *testing.T) {
+	t.Chdir(t.TempDir())
 	content := "apiVersion: quadriga/v1\nkind: Intake\nmetadata: {name: t}\nsteps:\n" +
 		"  - {id: s1, title: T, actor: robot, action: Do}\n"
-	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+	if err := os.WriteFile("intake.yaml", []byte(content), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	out := capture(t, func() {
-		if code := runIntake([]string{"validate", "--file", path, "--no-color"}); code != exitInvalid {
-			t.Errorf("validate exit = %d, want 1", code)
+	out := captureOutErr(t, func() {
+		if code := run([]string{"intake", "validate"}); code != exitSpecInvalid {
+			t.Errorf("exit = %d, want %d", code, exitSpecInvalid)
 		}
 	})
 	if !strings.Contains(out, "steps[0].actor") {
-		t.Errorf("error should point to steps[0].actor: %q", out)
+		t.Errorf("error should point to steps[0].actor:\n%s", out)
 	}
 }
 
-func TestValidateMissingFileExitsOne(t *testing.T) {
-	capture(t, func() {
-		code := runIntake([]string{"validate", "--file", filepath.Join(t.TempDir(), "nope.yaml")})
-		if code != exitInvalid {
-			t.Errorf("exit = %d, want 1", code)
+func TestIntakeValidateMissingFile(t *testing.T) {
+	t.Chdir(t.TempDir())
+	captureOutErr(t, func() {
+		if code := run([]string{"intake", "validate"}); code != exitSpecInvalid {
+			t.Errorf("exit = %d, want %d", code, exitSpecInvalid)
 		}
 	})
 }
 
-func TestValidateJSONOutput(t *testing.T) {
-	dir := t.TempDir()
-	path := filepath.Join(dir, "intake.yaml")
-	if err := os.WriteFile(path, []byte(strings.TrimSpace(`
-apiVersion: quadriga/v1
-kind: Intake
-metadata: {name: t}
-steps:
-  - {id: s1, title: T, actor: human, action: Do}
-`)), 0o644); err != nil {
+// TestIntakeValidateJSON pins the machine-readable contract.
+func TestIntakeValidateJSON(t *testing.T) {
+	t.Chdir(t.TempDir())
+	content := "apiVersion: quadriga/v1\nkind: Intake\nmetadata: {name: t}\nsteps:\n" +
+		"  - {id: s1, title: T, actor: human, action: Do}\n"
+	if err := os.WriteFile("intake.yaml", []byte(content), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	out := capture(t, func() {
-		if code := runIntake([]string{"validate", "--json", "--file", path}); code != exitOK {
-			t.Errorf("exit = %d, want 0", code)
+	out := captureOutErr(t, func() {
+		if code := run([]string{"--json", "intake", "validate"}); code != exitSuccess {
+			t.Errorf("exit = %d, want %d", code, exitSuccess)
 		}
 	})
 	var rep struct {
@@ -128,12 +118,12 @@ steps:
 	}
 }
 
-func TestShowTree(t *testing.T) {
-	out := capture(t, func() {
-		code := runIntake([]string{"show", "--tree", "--no-color",
-			"--file", coreFixture + "plannable.yaml"})
-		if code != exitOK {
-			t.Errorf("exit = %d, want 0", code)
+func TestIntakeShowTree(t *testing.T) {
+	out := captureOutErr(t, func() {
+		code := run([]string{"intake", "show", "--tree", "--file",
+			filepath.Join(intakeFixture, "plannable.yaml")})
+		if code != exitSuccess {
+			t.Errorf("exit = %d, want %d", code, exitSuccess)
 		}
 	})
 	for _, want := range []string{
@@ -148,25 +138,25 @@ func TestShowTree(t *testing.T) {
 	}
 }
 
-func TestShowInvalidFileExitsOne(t *testing.T) {
-	dir := t.TempDir()
-	path := filepath.Join(dir, "intake.yaml")
-	if err := os.WriteFile(path, []byte("steps: [unclosed"), 0o644); err != nil {
+func TestIntakeShowInvalidFile(t *testing.T) {
+	t.Chdir(t.TempDir())
+	if err := os.WriteFile("intake.yaml", []byte("steps: [unclosed"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	capture(t, func() {
-		if code := runIntake([]string{"show", "--file", path}); code != exitInvalid {
-			t.Errorf("exit = %d, want 1", code)
+	captureOutErr(t, func() {
+		if code := run([]string{"intake", "show"}); code != exitSpecInvalid {
+			t.Errorf("exit = %d, want %d", code, exitSpecInvalid)
 		}
 	})
 }
 
-func TestDiffCommand(t *testing.T) {
-	out := capture(t, func() {
-		code := runIntake([]string{"diff", "--no-color",
-			coreFixture + "draft.yaml", coreFixture + "plannable.yaml"})
-		if code != exitOK {
-			t.Errorf("exit = %d, want 0", code)
+func TestIntakeDiff(t *testing.T) {
+	out := captureOutErr(t, func() {
+		code := run([]string{"intake", "diff",
+			filepath.Join(intakeFixture, "draft.yaml"),
+			filepath.Join(intakeFixture, "plannable.yaml")})
+		if code != exitSuccess {
+			t.Errorf("exit = %d, want %d", code, exitSuccess)
 		}
 	})
 	if !strings.Contains(out, "level: draft -> plannable") {
@@ -174,23 +164,26 @@ func TestDiffCommand(t *testing.T) {
 	}
 
 	// Usage error: diff needs two paths.
-	capture(t, func() {
-		if code := runIntake([]string{"diff", coreFixture + "draft.yaml"}); code != exitUsage {
-			t.Errorf("exit = %d, want 2", code)
+	captureOutErr(t, func() {
+		code := run([]string{"intake", "diff", filepath.Join(intakeFixture, "draft.yaml")})
+		if code != exitSpecInvalid {
+			t.Errorf("diff usage exit = %d, want %d", code, exitSpecInvalid)
 		}
 	})
 }
 
-func TestUnknownCommandAndHelp(t *testing.T) {
-	if code := run([]string{"bogus"}); code != exitUsage {
-		t.Errorf("unknown command exit = %d, want 2", code)
-	}
-	if code := run([]string{"help"}); code != exitOK {
-		t.Errorf("help exit = %d, want 0", code)
-	}
-	if code := runIntake([]string{"--file", "x.yaml", "validate"}); code != exitInvalid {
-		// Flags before the subcommand must parse; the file x.yaml does not
-		// exist, so the run fails as an invalid document, not a usage error.
-		t.Errorf("flags-before-subcommand exit = %d, want 1", code)
+// TestIntakeDefaultFile: intake commands address intake.yaml, not the spec
+// default quadriga.yaml, unless --file says otherwise.
+func TestIntakeDefaultFile(t *testing.T) {
+	t.Chdir(t.TempDir())
+	// No intake.yaml present: validate must fail on intake.yaml, not
+	// quadriga.yaml.
+	out := captureOutErr(t, func() {
+		if code := run([]string{"intake", "validate"}); code != exitSpecInvalid {
+			t.Errorf("exit = %d, want %d", code, exitSpecInvalid)
+		}
+	})
+	if !strings.Contains(out, "intake.yaml") {
+		t.Errorf("default file should be intake.yaml:\n%s", out)
 	}
 }

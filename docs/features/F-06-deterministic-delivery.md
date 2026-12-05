@@ -36,7 +36,6 @@ out:
     schema: schemas/report.json
     validator: ./checks/report.py
     required: true
-    nondeterministic: false     # whether the content may differ on each run
 ```
 
 Four constraints:
@@ -45,6 +44,12 @@ Four constraints:
 - A missing artifact with `required: true` blocks the node from `completed`.
 - With a `schema`, run structural validation. Without one, at least check existence and non-emptiness.
 - `validator` is an external executable. The protocol is in 4.3.
+
+Determinism belongs to the check, not to the artifact. The spec carries no
+`nondeterministic` flag. An artifact that must stay stable across runs is
+guarded by a snapshot-diff validator; an artifact that legitimately varies is
+guarded by a schema or an invariant validator. The artifact contract states what
+the object is. The validator states how it is judged. One decision, one place.
 
 ### 4.2 Validation levels
 

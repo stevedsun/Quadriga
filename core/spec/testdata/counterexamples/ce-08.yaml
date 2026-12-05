@@ -1,0 +1,29 @@
+# defect: needs is a string, not a list
+apiVersion: quadriga/v1
+kind: Workflow
+metadata:
+  name: counterexample
+  labels: {}
+
+inputs: []
+
+agents:
+  - id: worker
+
+graph:
+  - id: extract
+    agent: worker
+    out:
+      rows:
+        path: artifacts/rows.json
+        required: true
+  - id: check
+    agent: worker
+    needs: extract
+    out:
+      report:
+        path: artifacts/report.md
+        required: true
+
+budget: {}
+policies: {}

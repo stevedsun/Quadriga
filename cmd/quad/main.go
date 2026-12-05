@@ -1,8 +1,7 @@
-// Command quad is the Quadriga CLI. It is a thin shell: parsing, validation,
-// and rendering logic live in core packages; this file only dispatches.
-//
-// Implemented today: the intake command group (F-02). Other command groups
-// (validate, analyze, plan, run, ...) arrive with their features.
+// Command quad is the Quadriga CLI. It is a thin shell: every command loads a
+// spec through core/spec and prints results. The commands that need later
+// features (run, analyze, plan, ...) are registered as placeholders so the
+// command surface described in F-01 exists from day one.
 package main
 
 import (
@@ -10,11 +9,15 @@ import (
 	"os"
 )
 
-// Exit codes, shared with the F-01 contract.
+// Exit codes are part of the F-01 contract. Scripts depend on them.
 const (
-	exitOK      = 0 // success
-	exitInvalid = 1 // the document is invalid (L1 or L2)
-	exitUsage   = 2 // CLI usage error (L3 admission will also use 2 later)
+	exitSuccess         = 0  // success
+	exitSpecInvalid     = 1  // the spec is invalid (L1 or L2)
+	exitAdmissionFailed = 2  // admission failed (L3, enforced by F-05)
+	exitRunFailed       = 3  // the run failed (a node failed, F-05)
+	exitBudgetExceeded  = 4  // the budget is exceeded (F-05)
+	exitGateFailed      = 5  // validation did not pass (a gate failed, F-06)
+	exitNotImplemented  = 69 // command requires a feature that has not landed
 )
 
 func main() {
@@ -22,44 +25,77 @@ func main() {
 }
 
 func run(args []string) int {
-	if len(args) == 0 {
-		usage()
-		return exitUsage
+	globals, rest, err := parseGlobals(args)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "quad: %v\n", err)
+		return exitSpecInvalid
 	}
-	switch args[0] {
+
+	if len(rest) == 0 {
+		usage(os.Stderr)
+		return exitSpecInvalid
+	}
+
+	cmd, args := rest[0], rest[1:]
+	switch cmd {
+	case "init":
+		return cmdInit(globals, args)
+	case "validate":
+		return cmdValidate(globals, args)
+	case "explain":
+		return cmdExplain(globals, args)
+	case "migrate":
+		return cmdMigrate(globals, args)
 	case "intake":
-		return runIntake(args[1:])
+		return cmdIntake(globals, args)
+	case "analyze", "plan", "run", "status", "logs", "verify", "memory", "skill":
+		return cmdNotImplemented(globals, cmd, args)
 	case "help", "--help", "-h":
-		usage()
-		return exitOK
+		usage(os.Stdout)
+		return exitSuccess
 	case "version", "--version":
-		fmt.Println("quad (quadriga) v0")
-		return exitOK
+		fmt.Printf("quad %s (spec %s)\n", version, specVersion)
+		return exitSuccess
 	default:
-		fmt.Fprintf(os.Stderr, "quad: unknown command %q\n\n", args[0])
-		usage()
-		return exitUsage
+		fmt.Fprintf(os.Stderr, "quad: unknown command %q\n\n", cmd)
+		usage(os.Stderr)
+		return exitSpecInvalid
 	}
 }
 
-func usage() {
-	fmt.Print(`quad — Quadriga harness CLI
+const (
+	version     = "0.1.0"
+	specVersion = "quadriga/v1"
+)
+
+func usage(w *os.File) {
+	fmt.Fprintf(w, `quad is the Quadriga CLI.
 
 Usage:
-  quad <command> [flags]
+  quad [global flags] <command> [command flags]
 
 Commands:
-  intake init                   Generate an annotated intake skeleton
-  intake validate               Validate an intake and report its level
-  intake show [--tree]          Show steps, artifacts, and dependencies
-  intake diff <a> <b>           Compare two intake versions
+  init                 Generate a minimal spec and directory skeleton
+  validate [--strict]  L1 and L2 checks with structured errors
+  explain              Static analysis: graph shape, critical path, budget
+  migrate              Convert a spec to the current apiVersion
+  intake init           Generate an annotated intake skeleton (F-02)
+  intake validate       Validate an intake and report its level
+  intake show [--tree] Show steps, artifacts, and dependencies
+  intake diff <a> <b>   Compare two intake versions
+  analyze              Suitability assessment (F-03, not yet implemented)
+  plan                 Synthesize a spec from a process (F-04, not yet implemented)
+  run                  Schedule and execute (F-05, not yet implemented)
+  status               Node status table for the current run (F-05)
+  logs --node          Node events and output (F-10)
+  verify               Re-run validation and report coverage (F-06)
+  memory / skill       Capability and memory management (F-08, F-09)
 
 Global flags:
-  --file <path>     Intake file (default intake.yaml)
-  --json            Machine-readable output for CI
-  --no-color        Disable colored output (also: NO_COLOR=1)
-
-Only the intake command group is implemented. Exit codes: 0 ok,
-1 invalid document, 2 usage error.
+  --file <path>    Spec file (default quadriga.yaml);
+                   intake file (default intake.yaml) for intake commands
+  --run-dir <path> Run directory (default runs)
+  --json           Machine-readable output
+  --no-color       Disable color in human output
 `)
 }

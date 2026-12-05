@@ -1,0 +1,22 @@
+# defect: wrong kind
+apiVersion: quadriga/v1
+kind: Pipeline
+metadata:
+  name: counterexample
+  labels: {}
+
+inputs: []
+
+agents:
+  - id: worker
+
+graph:
+  - id: extract
+    agent: worker
+    out:
+      rows:
+        path: artifacts/rows.json
+        required: true
+
+budget: {}
+policies: {}

@@ -1,7 +1,7 @@
 // Contract tests for the intake module. Per ARCHITECTURE.md: "Each module has
 // a contract test. The test is the specification." These tests pin the
 // behavior that F-02's acceptance criteria depend on.
-package spec
+package intake
 
 import (
 	"encoding/json"

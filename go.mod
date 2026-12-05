@@ -1,4 +1,4 @@
-module quadriga
+module github.com/stevedsun/quadriga
 
 go 1.26.2
 

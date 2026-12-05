@@ -1,0 +1,63 @@
+apiVersion: quadriga/v1
+kind: Workflow
+metadata:
+  name: valid-example
+  labels:
+    team: platform
+
+inputs:
+  - id: sheet
+    desc: the source data
+
+agents:
+  - id: worker
+    adapter: example
+    model: default
+    concurrency: 1
+
+graph:
+  - id: extract
+    agent: worker
+    needs: []
+    in:
+      data: $inputs.sheet
+    out:
+      rows:
+        path: artifacts/rows.json
+        schema: schemas/rows.json
+        required: true
+    retry:
+      max: 1
+      backoff: 30s
+    timeout: 20m
+  - id: check
+    agent: worker
+    needs: [extract]
+    in:
+      rows: $nodes.extract.out.rows
+      home: $env.HOME
+    out:
+      report:
+        path: artifacts/report.md
+        validator: ./checks/report.py
+        required: true
+    retry:
+      max: 2
+      backoff: 1m
+    timeout: 30m
+
+budget:
+  nodes: 8
+  tokens: 2000000
+  wall: 60m
+  tool_calls: 2000
+
+policies:
+  permissions:
+    default: [fs:read]
+    max: [fs:read, fs:write:workdir]
+  network:
+    allow: []
+    deny: ["*"]
+  env:
+    allow: [HOME]

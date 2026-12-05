@@ -1,0 +1,25 @@
+# defect: reference points at an undeclared input
+apiVersion: quadriga/v1
+kind: Workflow
+metadata:
+  name: counterexample
+  labels: {}
+
+inputs:
+  - id: sheet
+
+agents:
+  - id: worker
+
+graph:
+  - id: extract
+    agent: worker
+    in:
+      data: $inputs.missing
+    out:
+      rows:
+        path: artifacts/rows.json
+        required: true
+
+budget: {}
+policies: {}

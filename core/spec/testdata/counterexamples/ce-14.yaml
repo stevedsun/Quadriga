@@ -1,0 +1,26 @@
+# defect: $env reference is not in the policies allowlist
+apiVersion: quadriga/v1
+kind: Workflow
+metadata:
+  name: counterexample
+  labels: {}
+
+inputs: []
+
+agents:
+  - id: worker
+
+graph:
+  - id: extract
+    agent: worker
+    in:
+      secret: $env.SEKRIT
+    out:
+      rows:
+        path: artifacts/rows.json
+        required: true
+
+budget: {}
+policies:
+  env:
+    allow: [HOME]

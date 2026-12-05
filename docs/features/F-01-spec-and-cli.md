@@ -1,6 +1,11 @@
 # F-01 Declarative Spec and CLI
 
-> Status: Draft · Depends on: none · Milestone: v0
+> Status: Implemented · Depends on: none · Milestone: v0
+
+The 20 counterexample specs live in
+`core/spec/testdata/counterexamples/` and run in `core/spec/load_test.go`.
+The `quad validate --json` golden contract is pinned in
+`cmd/quad/golden_test.go`.
 
 ## 1. Problem
 
@@ -72,7 +77,11 @@ Constraints:
 
 - `id` is globally unique and matches `[a-z][a-z0-9-]{0,63}`
 - `needs` must form a directed acyclic graph
+- `required` is mandatory on every artifact. It has no default; omitting it is an
+  error. The author states intent for each artifact instead of inheriting one.
 - `out` has at least one `required: true`. Without it, the node cannot be judged complete.
+- A required artifact must declare `path`. Without a path there is no object to check.
+- Artifact paths are unique across the whole graph, compared case-insensitively.
 - Paths are relative to the run directory. `..` and absolute paths are forbidden.
 
 ### 4.4 Three validation levels

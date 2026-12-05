@@ -9,7 +9,7 @@
 // Intake describes how a human does the work today. It is not a runtime
 // contract: the runtime counterparts of these fields are produced later, in
 // the F-04 planning stage.
-package spec
+package intake
 
 // APIVersion is the only accepted apiVersion for intake documents.
 const APIVersion = "quadriga/v1"

@@ -1,0 +1,37 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    # The matrix is an F-01 acceptance criterion: one spec must validate
+    # identically on Linux, macOS, and Windows (WSL users run the Linux
+    # binary). The golden JSON tests fail if any platform drifts.
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: go vet ./...
+      - run: go test ./...
+
+  core-boundaries:
+    # ARCHITECTURE.md principle 2: no business nouns in the core. This scan is
+    # the early alarm for architecture drift.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: core must not contain business nouns
+        run: |
+          if grep -rinE 'excel|spreadsheet|freight|expense|customer|invoice' core/ cmd/; then
+            echo "::error::business noun found in core code; move that knowledge to a plugin"
+            exit 1
+          fi
