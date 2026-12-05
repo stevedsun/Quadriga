@@ -2,6 +2,7 @@ package spec
 
 import (
 	"fmt"
+	"path"
 	"sort"
 	"strings"
 )
@@ -16,9 +17,11 @@ func (l *loader) validateSemantic() {
 	l.checkGraphNotEmpty()
 	l.checkUniqueIDs()
 	l.checkAgentRefs()
+	l.checkAgentAdapters()
 	l.checkNeedsAndDAG()
 	l.checkReferences()
 	l.checkOutputs()
+	l.checkArtifactPaths()
 	l.checkBudget()
 	l.checkRanges()
 	l.checkEnvAllowlist()
@@ -34,7 +37,7 @@ func (l *loader) checkGraphNotEmpty() {
 
 // ferr records an error at the recorded position of a field path.
 func (l *loader) ferr(code, field, format string, args ...any) {
-	p := l.pos.pos(field)
+	p := l.pos.at(field)
 	l.diags = append(l.diags, Diagnostic{
 		Level:   LevelError,
 		Code:    code,
@@ -48,7 +51,7 @@ func (l *loader) ferr(code, field, format string, args ...any) {
 
 // fwarn records a warning at the recorded position of a field path.
 func (l *loader) fwarn(code, field, format string, args ...any) {
-	p := l.pos.pos(field)
+	p := l.pos.at(field)
 	l.diags = append(l.diags, Diagnostic{
 		Level:   LevelWarning,
 		Code:    code,
@@ -125,6 +128,22 @@ func (l *loader) checkAgentRefs() {
 	}
 }
 
+// checkAgentAdapters requires every declared agent to name an adapter. F-07
+// defines an agent as a (model, harness) pair and the adapter is how the
+// harness is reached; without one the agent cannot be dispatched, and the
+// failure would otherwise surface only at the first dispatch, after a run has
+// already started. This is L2 rather than L1 because a profile or a future
+// default in F-07 may supply the adapter; `model` stays optional because some
+// adapters choose a default model themselves.
+func (l *loader) checkAgentAdapters() {
+	for i, a := range l.wf.Agents {
+		if a.Adapter == "" {
+			l.ferr("L2.agent.no-adapter", fmt.Sprintf("agents[%d]", i),
+				"agent %q declares no adapter; an agent is a (model, harness) pair and the adapter is how the harness is reached", a.ID)
+		}
+	}
+}
+
 // checkNeedsAndDAG validates that every needs entry names a declared node,
 // that no node needs itself, and that the graph is acyclic.
 func (l *loader) checkNeedsAndDAG() {
@@ -133,7 +152,6 @@ func (l *loader) checkNeedsAndDAG() {
 		known[n.ID] = true
 	}
 	edges := map[string][]string{}
-	indeg := map[string]int{}
 	for i, n := range l.wf.Graph {
 		field := fmt.Sprintf("graph[%d]", i)
 		seenNeeds := map[string]bool{}
@@ -155,7 +173,6 @@ func (l *loader) checkNeedsAndDAG() {
 			}
 			seenNeeds[need] = true
 			edges[n.ID] = append(edges[n.ID], need)
-			indeg[need]++
 		}
 	}
 	if cycle := findCycle(l.wf.Graph, edges); cycle != nil {
@@ -170,13 +187,11 @@ type cycleResult struct {
 }
 
 // findCycle returns one cycle in the needs edges, or nil if the graph is a
-// DAG. The returned path is deterministic: the search visits nodes in file
-// order and edges in declaration order.
+// DAG. `edges` maps a node id to the ids it depends on (its `needs`), so a
+// cycle in this dependency map is a cycle in the graph. The returned path is
+// deterministic: the search visits nodes in file order and edges in
+// declaration order.
 func findCycle(nodes []Node, edges map[string][]string) *cycleResult {
-	indexOf := map[string]int{}
-	for i, n := range nodes {
-		indexOf[n.ID] = i
-	}
 	const (
 		unvisited = 0
 		open      = 1
@@ -320,6 +335,24 @@ func (l *loader) checkOutputs() {
 				hasRequired = true
 			}
 			outField := fmt.Sprintf("%s.out.%s", field, name)
+			// A required artifact must say where it lands (F-01 §4.3): with
+			// no path the completion condition is unsatisfiable or
+			// satisfied by whatever the adapter reports. Optional artifacts
+			// stay free to omit it.
+			if out.Required && out.Path == "" {
+				l.ferr("L2.out.path-required", outField,
+					"artifact %q is required but declares no path; a required artifact must say where it lands", name)
+			}
+			// A declared schema or validator without a path has no object
+			// to check, so the declaration silently does nothing.
+			if out.Path == "" {
+				for _, pf := range []struct{ label, value string }{{"schema", out.Schema}, {"validator", out.Validator}} {
+					if pf.value != "" {
+						l.fwarn("L2.out.path-missing", fmt.Sprintf("%s.%s", outField, pf.label),
+							"artifact %q declares a %s but no path; without a path there is no object for the %s to check", name, pf.label, pf.label)
+					}
+				}
+			}
 			for _, pf := range []struct {
 				label string
 				path  string
@@ -357,6 +390,33 @@ func (l *loader) checkOutputs() {
 				l.ferr("L2.out.no-required", field,
 					"node %q has no output with required: true; mark the artifact that makes the node complete", n.ID)
 			}
+		}
+	}
+}
+
+// checkArtifactPaths enforces the F-01 §4.3 rule that every artifact path is
+// unique across the whole graph. Artifacts live in one run directory, so two
+// producers for one path would silently overwrite each other and the digest
+// recorded for the first producer would stop describing the file on disk.
+// Paths are normalized with path.Clean (collapsing `a/./b` spellings) and
+// compared case-insensitively, so one spec validates identically on every
+// platform; the reported path stays as written.
+func (l *loader) checkArtifactPaths() {
+	owner := map[string]string{} // normalized path -> "graph[i].out.<name>.path"
+	for i, n := range l.wf.Graph {
+		for _, name := range sortedOuts(n.Out) {
+			p := n.Out[name].Path
+			if p == "" {
+				continue
+			}
+			key := strings.ToLower(path.Clean(p))
+			where := fmt.Sprintf("graph[%d].out.%s.path", i, name)
+			if prev, dup := owner[key]; dup {
+				l.ferr("L2.out.duplicate-path", where,
+					"artifact path %q is already produced by %s; every artifact needs its own path", p, prev)
+				continue
+			}
+			owner[key] = where
 		}
 	}
 }

@@ -7,7 +7,7 @@ metadata:
 inputs: []
 
 agents:
-  - id: worker
+  - {id: worker, adapter: example}
 
 graph:
   - id: extract

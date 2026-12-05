@@ -1,6 +1,6 @@
 # BUG-15 Exit Code 69 Is Missing from the Contract
 
-> Status: Open · Severity: Low · Area: docs, cmd/quad · Found in: 9400c5e · Feature: F-01
+> Status: Fixed · Severity: Low · Area: docs, cmd/quad · Found in: 9400c5e · Feature: F-01
 
 ## 1. Summary
 

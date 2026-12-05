@@ -10,6 +10,12 @@ import (
 )
 
 // Exit codes are part of the F-01 contract. Scripts depend on them.
+//
+// Codes 0-5 are reserved for spec and run outcomes. Codes 64-78 are reserved
+// for process-level codes (BSD sysexits values): 64 is EX_USAGE for
+// command-line misuse, 69 is EX_UNAVAILABLE for a command whose feature has
+// not landed. A script that branches on the code can tell "the user typed the
+// command wrong" (64) from "the workflow they wrote is broken" (1).
 const (
 	exitSuccess         = 0  // success
 	exitSpecInvalid     = 1  // the spec is invalid (L1 or L2)
@@ -17,7 +23,8 @@ const (
 	exitRunFailed       = 3  // the run failed (a node failed, F-05)
 	exitBudgetExceeded  = 4  // the budget is exceeded (F-05)
 	exitGateFailed      = 5  // validation did not pass (a gate failed, F-06)
-	exitNotImplemented  = 69 // command requires a feature that has not landed
+	exitUsage           = 64 // EX_USAGE: the command line is malformed
+	exitNotImplemented  = 69 // EX_UNAVAILABLE: command requires a feature that has not landed
 )
 
 func main() {
@@ -28,12 +35,12 @@ func run(args []string) int {
 	globals, rest, err := parseGlobals(args)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "quad: %v\n", err)
-		return exitSpecInvalid
+		return exitUsage
 	}
 
 	if len(rest) == 0 {
 		usage(os.Stderr)
-		return exitSpecInvalid
+		return exitUsage
 	}
 
 	cmd, args := rest[0], rest[1:]
@@ -59,7 +66,7 @@ func run(args []string) int {
 	default:
 		fmt.Fprintf(os.Stderr, "quad: unknown command %q\n\n", cmd)
 		usage(os.Stderr)
-		return exitSpecInvalid
+		return exitUsage
 	}
 }
 

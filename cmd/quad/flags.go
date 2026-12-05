@@ -16,7 +16,10 @@ type globals struct {
 
 // parseGlobals extracts the global flags from args and returns the remaining
 // positional arguments. Unknown flags are rejected so typos fail loudly
-// instead of silently becoming spec filenames.
+// instead of silently becoming spec filenames. A flag with a missing or empty
+// value (--file at the end of the line, --file=, --file "") is a usage error
+// that names the flag, so both the =-joined and space-separated forms behave
+// identically.
 func parseGlobals(args []string) (globals, []string, error) {
 	g := globals{file: "quadriga.yaml", runDir: "runs"}
 	var rest []string
@@ -24,6 +27,10 @@ func parseGlobals(args []string) (globals, []string, error) {
 		a := args[i]
 		var value string
 		hasValue := false
+		flag := a
+		if idx := strings.Index(a, "="); idx >= 0 {
+			flag = a[:idx]
+		}
 		switch {
 		case a == "--json":
 			g.json = true
@@ -43,7 +50,10 @@ func parseGlobals(args []string) (globals, []string, error) {
 			value, hasValue = args[i], true
 		}
 		if hasValue {
-			if a == "--file" || strings.HasPrefix(a, "--file=") {
+			if value == "" {
+				return g, nil, fmt.Errorf("%s needs a value", flag)
+			}
+			if flag == "--file" {
 				g.file = value
 				g.fileSet = true
 			} else {
@@ -58,18 +68,33 @@ func parseGlobals(args []string) (globals, []string, error) {
 
 // parseCommandFlags splits command-specific boolean flags from positional
 // arguments. Each command passes its own allowed set: --strict for validate
-// (F-01), --tree for intake show (F-02).
+// (F-01), --tree for intake show (F-02). The bare form and the =true/=false
+// forms are all accepted (--strict=false means "not strict"); anything else
+// is left in rest for the caller to reject as an unexpected argument.
 func parseCommandFlags(args []string, allowed map[string]bool) (flags map[string]bool, rest []string) {
 	flags = map[string]bool{}
 	for _, a := range args {
-		if strings.HasPrefix(a, "--") {
-			name := strings.TrimSuffix(strings.TrimPrefix(a, "--"), "=true")
-			if allowed[name] {
-				flags[name] = true
-				continue
-			}
+		if !strings.HasPrefix(a, "--") {
+			rest = append(rest, a)
+			continue
 		}
-		rest = append(rest, a)
+		name, value, hasValue := strings.Cut(strings.TrimPrefix(a, "--"), "=")
+		if !allowed[name] {
+			rest = append(rest, a)
+			continue
+		}
+		if !hasValue {
+			flags[name] = true
+			continue
+		}
+		switch value {
+		case "true":
+			flags[name] = true
+		case "false":
+			flags[name] = false
+		default:
+			rest = append(rest, a)
+		}
 	}
 	return flags, rest
 }

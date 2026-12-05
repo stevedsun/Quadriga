@@ -20,8 +20,19 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+      # Order matters: format, vet, staticcheck, test. Formatting noise must
+      # not hide real findings, and the race detector runs on every platform
+      # so a concurrency bug is caught in CI before it ships.
+      - name: check formatting (gofmt)
+        run: test -z "$(gofmt -l .)" || (gofmt -l .; exit 1)
       - run: go vet ./...
-      - run: go test ./...
+      # staticcheck catches what go vet cannot, e.g. write-only variables
+      # (dead code in the validator would otherwise accumulate again).
+      - name: staticcheck
+        run: |
+          go install honnef.co/go/tools/cmd/staticcheck@latest
+          staticcheck ./...
+      - run: go test -race ./...
 
   core-boundaries:
     # ARCHITECTURE.md principle 2: no business nouns in the core. This scan is

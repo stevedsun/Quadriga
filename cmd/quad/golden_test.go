@@ -20,7 +20,7 @@ func TestValidateJSONGoldenValidSpec(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, _, diags := spec.Load("full.yaml", src)
+	_, diags := spec.Load("full.yaml", src)
 	var buf bytes.Buffer
 	writeJSON(&buf, globals{file: "full.yaml"}, diags, !spec.HasErrors(diags))
 	want := "{\n  \"valid\": true,\n  \"spec\": \"full.yaml\",\n  \"errors\": 0,\n  \"warnings\": 0,\n  \"diagnostics\": []\n}\n"
@@ -36,7 +36,7 @@ func TestValidateJSONGoldenInvalidSpec(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, _, diags := spec.Load("ce-06.yaml", src)
+	_, diags := spec.Load("ce-06.yaml", src)
 	var buf bytes.Buffer
 	code := writeJSON(&buf, globals{file: "ce-06.yaml"}, diags, !spec.HasErrors(diags))
 	if code != exitSpecInvalid {

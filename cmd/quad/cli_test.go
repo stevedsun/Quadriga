@@ -27,9 +27,10 @@ func TestInitThenValidate(t *testing.T) {
 	if code := run([]string{"validate"}); code != exitSuccess {
 		t.Fatalf("validate exit = %d, want %d", code, exitSuccess)
 	}
-	// init must not clobber an existing spec
-	if code := run([]string{"init"}); code != exitSpecInvalid {
-		t.Fatalf("second init exit = %d, want %d", code, exitSpecInvalid)
+	// init must not clobber an existing spec; refusing is usage trouble
+	// (exit 64), not a spec validation failure (exit 1)
+	if code := run([]string{"init"}); code != exitUsage {
+		t.Fatalf("second init exit = %d, want %d", code, exitUsage)
 	}
 }
 
@@ -57,6 +58,7 @@ metadata:
 inputs: []
 agents:
   - id: worker
+    adapter: example
 graph:
   - id: a
     agent: worker
@@ -155,6 +157,6 @@ func loadFixtureDiags(t *testing.T) []spec.Diagnostic {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, _, diags := spec.Load("ce-06.yaml", src)
+	_, diags := spec.Load("ce-06.yaml", src)
 	return diags
 }

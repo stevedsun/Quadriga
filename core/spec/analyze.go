@@ -19,16 +19,22 @@ type Analysis struct {
 
 // BudgetReport compares the declared budget with what the spec statically
 // knows. Token and wall-clock consumption are runtime facts; admission (F-05)
-// enforces those limits, so here we only report what is declared.
+// enforces those limits, so here we only report what is declared. Every
+// declared dimension carries its value so a CI check can read the limit from
+// the machine output without re-parsing the spec; wall is reported in
+// milliseconds (a time.Duration would marshal as nanoseconds, which reads as
+// a meaningless large number, and milliseconds are lossless for spec-sized
+// values).
 type BudgetReport struct {
-	NodesDeclared     bool `json:"nodes_declared"`
-	NodesLimit        int  `json:"nodes_limit"`
-	NodesUsed         int  `json:"nodes_used"`
-	TokensDeclared    bool `json:"tokens_declared"`
-	TokensLimit       int  `json:"tokens_limit"`
-	WallDeclared      bool `json:"wall_declared"`
-	ToolCallsDeclared bool `json:"tool_calls_declared"`
-	ToolCallsLimit    int  `json:"tool_calls_limit"`
+	NodesDeclared     bool  `json:"nodes_declared"`
+	NodesLimit        int   `json:"nodes_limit"`
+	NodesUsed         int   `json:"nodes_used"`
+	TokensDeclared    bool  `json:"tokens_declared"`
+	TokensLimit       int   `json:"tokens_limit"`
+	WallDeclared      bool  `json:"wall_declared"`
+	WallLimitMS       int64 `json:"wall_limit_ms"`
+	ToolCallsDeclared bool  `json:"tool_calls_declared"`
+	ToolCallsLimit    int   `json:"tool_calls_limit"`
 }
 
 // Analyze computes the static analysis of a validated workflow.
@@ -153,6 +159,7 @@ func Analyze(wf *Workflow) Analysis {
 	a.Budget.NodesDeclared = wf.Budget.Nodes > 0
 	a.Budget.TokensDeclared = wf.Budget.Tokens > 0
 	a.Budget.WallDeclared = wf.Budget.Wall > 0
+	a.Budget.WallLimitMS = wf.Budget.Wall.Milliseconds()
 	a.Budget.ToolCallsDeclared = wf.Budget.ToolCalls > 0
 	return a
 }

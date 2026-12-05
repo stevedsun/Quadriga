@@ -1,6 +1,6 @@
 # BUG-04 An L1 Error Hides Every L2 Finding
 
-> Status: Open · Severity: Medium · Area: core/spec · Found in: 9400c5e
+> Status: Fixed · Severity: Medium · Area: core/spec · Found in: 9400c5e
 
 ## 1. Summary
 

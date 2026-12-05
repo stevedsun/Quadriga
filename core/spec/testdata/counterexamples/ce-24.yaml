@@ -1,0 +1,31 @@
+# defect: two nodes declare the same artifact path
+apiVersion: quadriga/v1
+kind: Workflow
+metadata:
+  name: counterexample
+  labels: {}
+
+inputs: []
+
+agents:
+  - {id: worker, adapter: example}
+
+graph:
+  - id: extract
+    agent: worker
+    out:
+      rows:
+        path: artifacts/rows.json
+        required: true
+  - id: check
+    agent: worker
+    needs: [extract]
+    in:
+      rows: $nodes.extract.out.rows
+    out:
+      rows:
+        path: artifacts/rows.json
+        required: true
+
+budget: {}
+policies: {}

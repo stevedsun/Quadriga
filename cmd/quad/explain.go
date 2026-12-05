@@ -1,7 +1,6 @@
 package main
 
 import (
-	"encoding/json"
 	"fmt"
 	"os"
 	"strings"
@@ -15,7 +14,7 @@ import (
 func cmdExplain(g globals, args []string) int {
 	if len(args) > 0 {
 		fmt.Fprintf(os.Stderr, "quad explain: unexpected argument %q\n", args[0])
-		return exitSpecInvalid
+		return exitUsage
 	}
 	wf, diags, code := loadSpec(g)
 	if code != exitSuccess {
@@ -27,9 +26,10 @@ func cmdExplain(g globals, args []string) int {
 	}
 	a := spec.Analyze(wf)
 	if g.json {
-		enc := json.NewEncoder(os.Stdout)
-		enc.SetIndent("", "  ")
-		_ = enc.Encode(a)
+		if err := encodeJSON(os.Stdout, a); err != nil {
+			fmt.Fprintf(os.Stderr, "quad: cannot write JSON output: %v\n", err)
+			return exitUsage
+		}
 		return exitSuccess
 	}
 	writeExplain(os.Stdout, g, wf, a)
@@ -84,17 +84,25 @@ func joinOrNone(ids []string) string {
 	return strings.Join(ids, ", ")
 }
 
-// formatDuration renders a duration in the largest unit that divides evenly
-// (60m -> 1h, 90s -> 90s, 90m -> 1h30m).
+// formatDuration renders a duration in the largest units that divide evenly,
+// keeping any non-zero remainder (60m -> 1h, 90s -> 1m30s, 1h30m15s ->
+// 1h30m15s). No rendered value is shorter than the duration it represents: a
+// truncated wall limit would read as a smaller budget than declared.
 func formatDuration(d time.Duration) string {
 	h := int(d.Hours())
 	m := int(d.Minutes()) % 60
 	s := int(d.Seconds()) % 60
 	switch {
+	case h > 0 && m > 0 && s > 0:
+		return fmt.Sprintf("%dh%dm%ds", h, m, s)
 	case h > 0 && m > 0:
 		return fmt.Sprintf("%dh%dm", h, m)
+	case h > 0 && s > 0:
+		return fmt.Sprintf("%dh0m%ds", h, s)
 	case h > 0:
 		return fmt.Sprintf("%dh", h)
+	case m > 0 && s > 0:
+		return fmt.Sprintf("%dm%ds", m, s)
 	case m > 0:
 		return fmt.Sprintf("%dm", m)
 	default:

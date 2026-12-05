@@ -1,6 +1,6 @@
 # BUG-13 CI Does Not Run the Race Detector or gofmt
 
-> Status: Open · Severity: Low · Area: CI · Found in: 9400c5e · Feature: F-01
+> Status: Fixed · Severity: Low · Area: CI · Found in: 9400c5e · Feature: F-01
 
 ## 1. Summary
 

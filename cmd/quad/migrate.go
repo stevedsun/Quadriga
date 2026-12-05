@@ -15,19 +15,18 @@ import (
 func cmdMigrate(g globals, args []string) int {
 	if len(args) > 0 {
 		fmt.Fprintf(os.Stderr, "quad migrate: unexpected argument %q\n", args[0])
-		return exitSpecInvalid
+		return exitUsage
 	}
 	src, err := os.ReadFile(g.file)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "quad: cannot read %s: %v\n", g.file, err)
-		return exitSpecInvalid
+		return unreadableSpec(g, err)
 	}
 	// Read the apiVersion without full validation: an old spec may not pass
 	// today's L1 checks, and migrate is exactly how the user gets there.
 	version, err := readAPIVersion(src)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "quad migrate: %s: %v\n", g.file, err)
-		return exitSpecInvalid
+		return exitUsage
 	}
 	if version == spec.APIVersion {
 		fmt.Printf("%s: already at %s, nothing to do\n", g.file, spec.APIVersion)

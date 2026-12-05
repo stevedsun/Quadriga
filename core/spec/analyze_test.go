@@ -1,6 +1,8 @@
 package spec
 
 import (
+	"bytes"
+	"encoding/json"
 	"reflect"
 	"testing"
 	"time"
@@ -92,5 +94,35 @@ func TestAnalyzeBudgetReport(t *testing.T) {
 	}
 	if !a.Budget.TokensDeclared || !a.Budget.WallDeclared || !a.Budget.ToolCallsDeclared {
 		t.Errorf("budget report = %+v", a.Budget)
+	}
+}
+
+// TestAnalyzeWallLimitMS pins BUG-05: the declared wall limit is readable from
+// the machine output, in milliseconds (a time.Duration would marshal as
+// nanoseconds, which reads as a meaningless large number).
+func TestAnalyzeWallLimitMS(t *testing.T) {
+	wf := diamond()
+	wf.Budget = Budget{Wall: time.Hour}
+	a := Analyze(wf)
+	if !a.Budget.WallDeclared || a.Budget.WallLimitMS != 3600000 {
+		t.Errorf("wall report = declared:%v limit:%dms, want declared:true limit:3600000ms",
+			a.Budget.WallDeclared, a.Budget.WallLimitMS)
+	}
+
+	// An undeclared limit reports zero with wall_declared false.
+	a = Analyze(diamond())
+	if a.Budget.WallDeclared || a.Budget.WallLimitMS != 0 {
+		t.Errorf("undeclared wall = declared:%v limit:%dms, want declared:false limit:0",
+			a.Budget.WallDeclared, a.Budget.WallLimitMS)
+	}
+
+	// The key set is the stable CI contract: budget.wall_limit_ms must appear
+	// in the marshaled JSON.
+	data, err := json.Marshal(Analyze(wf))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Contains(data, []byte(`"wall_limit_ms":3600000`)) {
+		t.Errorf("wall_limit_ms missing from the JSON contract: %s", data)
 	}
 }

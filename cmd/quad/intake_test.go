@@ -54,8 +54,8 @@ func TestIntakeInitThenValidate(t *testing.T) {
 	}
 	// init never overwrites history.
 	out = captureOutErr(t, func() {
-		if code := run([]string{"intake", "init"}); code != exitSpecInvalid {
-			t.Errorf("second intake init exit = %d, want %d", code, exitSpecInvalid)
+		if code := run([]string{"intake", "init"}); code != exitUsage {
+			t.Errorf("second intake init exit = %d, want %d", code, exitUsage)
 		}
 	})
 	if !strings.Contains(out, "already exists") {
@@ -166,8 +166,8 @@ func TestIntakeDiff(t *testing.T) {
 	// Usage error: diff needs two paths.
 	captureOutErr(t, func() {
 		code := run([]string{"intake", "diff", filepath.Join(intakeFixture, "draft.yaml")})
-		if code != exitSpecInvalid {
-			t.Errorf("diff usage exit = %d, want %d", code, exitSpecInvalid)
+		if code != exitUsage {
+			t.Errorf("diff usage exit = %d, want %d", code, exitUsage)
 		}
 	})
 }

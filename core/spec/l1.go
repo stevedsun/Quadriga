@@ -189,7 +189,7 @@ func (l *loader) walkGraph(n *yaml.Node) {
 			case "needs":
 				node.Needs, _ = l.strList(FieldPath(field, "needs"), vn)
 			case "in":
-				node.In = l.strMap(FieldPath(field, "in"), vn)
+				node.In = l.refMap(FieldPath(field, "in"), vn)
 			case "out":
 				l.walkOutputs(field, vn, &node)
 			case "retry":
@@ -247,7 +247,7 @@ func (l *loader) walkOutputs(nodeField string, n *yaml.Node, node *Node) {
 		kn, vn := n.Content[i], n.Content[i+1]
 		name := kn.Value
 		if seen[name] {
-			l.err("L1.field.duplicate-key", kn, field, "duplicate key %q in mapping", name)
+			l.err("L1.field.duplicate-key", kn, FieldPath(field, name), "duplicate key %q in mapping", name)
 			continue
 		}
 		seen[name] = true
@@ -258,7 +258,8 @@ func (l *loader) walkOutputs(nodeField string, n *yaml.Node, node *Node) {
 		}
 		l.record(outField, vn)
 		out := Output{}
-		l.mapping(outField, vn, []string{"path", "schema", "validator", "required"}, func(key string, kkn, vvn *yaml.Node) {
+		hasRequired := false
+		mapped := l.mapping(outField, vn, []string{"path", "schema", "validator", "required"}, func(key string, kkn, vvn *yaml.Node) {
 			switch key {
 			case "path":
 				out.Path, _ = l.str(FieldPath(outField, "path"), vvn)
@@ -267,12 +268,22 @@ func (l *loader) walkOutputs(nodeField string, n *yaml.Node, node *Node) {
 			case "validator":
 				out.Validator, _ = l.str(FieldPath(outField, "validator"), vvn)
 			case "required":
+				// Track presence, not validity: a present-but-invalid value
+				// already has its own type error.
+				hasRequired = true
 				b, ok := l.boolean(FieldPath(outField, "required"), vvn)
 				if ok {
 					out.Required = b
 				}
 			}
 		})
+		// `required` is mandatory on every artifact (F-01 §4.3): it has no
+		// default, so an artifact that omits it is an error, not an implicit
+		// optional.
+		if mapped && !hasRequired {
+			l.err("L1.field.required", vn, FieldPath(outField, "required"),
+				"artifact %q must declare required: true or required: false; the field has no default", name)
+		}
 		node.Out[name] = out
 	}
 }

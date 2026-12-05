@@ -1,0 +1,32 @@
+# defect: the in mapping declares the same argument name twice
+apiVersion: quadriga/v1
+kind: Workflow
+metadata:
+  name: counterexample
+  labels: {}
+
+inputs: []
+
+agents:
+  - {id: worker, adapter: example}
+
+graph:
+  - id: extract
+    agent: worker
+    out:
+      rows:
+        path: artifacts/rows.json
+        required: true
+  - id: check
+    agent: worker
+    needs: [extract]
+    in:
+      rows: $nodes.extract.out.rows
+      rows: $nodes.extract.out.rows
+    out:
+      report:
+        path: artifacts/report.md
+        required: true
+
+budget: {}
+policies: {}
