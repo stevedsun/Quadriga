@@ -42,11 +42,13 @@ func Boundaries(in *intake.Intake) []Boundary {
 			rules = append(rules, "R3")
 			ev = append(ev, fmt.Sprintf("tool sets do not overlap: %s vs %s", setStr(ta), setStr(tb)))
 		}
-		// R4: the next step does not depend on this one, directly or
-		// transitively: a parallel branch, the only source of real gain.
-		if !dependsOn(pred, i+1, i) {
+		// R4: neither step depends on the other, directly or transitively: a
+		// parallel branch, the only source of real gain. A consumer listed
+		// before its producer is an ordered pair, not a parallel branch
+		// (BUG-18): the check walks both directions.
+		if !dependsOn(pred, i+1, i) && !dependsOn(pred, i, i+1) {
 			rules = append(rules, "R4")
-			ev = append(ev, fmt.Sprintf("%s does not depend on %s: parallel branch", b.ID, a.ID))
+			ev = append(ev, fmt.Sprintf("%s and %s share no dependency path: parallel branch", a.ID, b.ID))
 		}
 		// R5: the accumulated context cost crosses the split budget.
 		cum += parseCost(a.ContextCost)

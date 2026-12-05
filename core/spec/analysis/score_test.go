@@ -615,3 +615,123 @@ func TestParseCost(t *testing.T) {
 		}
 	}
 }
+
+// ---------------------------------------------------------------------------
+// BUG-18: the minimal split must never place a producer after its consumer.
+// ---------------------------------------------------------------------------
+
+// TestMinimalSplitRejectsIllegalCut: a reversed pair whose single boundary
+// is illegal produces no split, not a deadlocking one.
+func TestMinimalSplitRejectsIllegalCut(t *testing.T) {
+	r := analyze(t, reversedPair)
+	if len(r.Boundaries) == 0 {
+		t.Fatal("fixture produces no boundaries; R1-R3 must fire")
+	}
+	if len(r.MinimalSplit) != 0 {
+		s := r.MinimalSplit[0]
+		t.Errorf("minimal split = %+v: the only cut places the consumer before its producer", s)
+	}
+}
+
+// TestMinimalSplitFallsBackToLegalCut: the strongest boundary is illegal, so
+// the split falls back to the next strongest legal cut.
+func TestMinimalSplitFallsBackToLegalCut(t *testing.T) {
+	src := `
+apiVersion: quadriga/v1
+kind: Intake
+metadata: {name: t}
+inputs: [{name: src}]
+steps:
+  - id: consume
+    title: Consume the records
+    actor: tool
+    action: Read the records and summarize them
+    in: [{name: rows}]
+    out: [{name: c1, type: json, schema: schemas/c1.json}]
+    verify: {kind: none}
+    permissions: [fs:read]
+    tools: [python]
+    context_cost: 1k
+  - id: produce
+    title: Produce the records
+    actor: tool
+    action: Build the records from the source
+    in: [{name: src}]
+    out: [{name: rows, type: json, schema: schemas/rows.json}]
+    verify: {kind: schema, ref: schemas/rows.json}
+    permissions: [net:https]
+    tools: [node]
+  - id: reader
+    title: Read the records again
+    actor: tool
+    action: Read the records once more
+    in: [{name: rows}]
+    out: [{name: u1, type: json, schema: schemas/u1.json}]
+    verify: {kind: schema, ref: schemas/u1.json}
+    permissions: [fs:read]
+    tools: [python]
+`
+	r := analyze(t, src)
+	// The boundary after consume is the strongest (R1 R2 R3 R7) but its cut
+	// is illegal: consume, on the left, consumes from produce, on the right.
+	if len(r.MinimalSplit) != 1 {
+		t.Fatalf("minimal split = %+v, want exactly one: the legal cut after produce", r.MinimalSplit)
+	}
+	s := r.MinimalSplit[0]
+	if !strings.Contains(s.Note, "after produce") {
+		t.Errorf("split note = %q, want the legal cut after produce, not the illegal one after consume", s.Note)
+	}
+	if len(s.Agents) != 2 || s.Agents[0] != "consume-produce" || s.Agents[1] != "reader" {
+		t.Errorf("split agents = %q, want [consume-produce reader]", s.Agents)
+	}
+}
+
+// TestMinimalSplitCountsEveryCrossingEdge: the handoff note counts every
+// artifact edge that crosses the cut, in either direction.
+func TestMinimalSplitCountsEveryCrossingEdge(t *testing.T) {
+	src := `
+apiVersion: quadriga/v1
+kind: Intake
+metadata: {name: t}
+steps:
+  - id: s1
+    title: First
+    actor: tool
+    action: Do the first part
+    in: [{name: src}]
+    out: [{name: a1, type: json, schema: schemas/a1.json}]
+    verify: {kind: schema, ref: schemas/a1.json}
+    permissions: [fs:read]
+    tools: [python]
+    context_cost: 1k
+  - id: s2
+    title: Second
+    actor: tool
+    action: Do the second part
+    in: [{name: a1}]
+    out: [{name: a2, type: json, schema: schemas/a2.json}]
+    verify: {kind: schema, ref: schemas/a2.json}
+    permissions: [fs:read]
+    tools: [python]
+  - id: s3
+    title: Third
+    actor: tool
+    action: Combine both parts
+    in: [{name: a1}, {name: a2}]
+    out: [{name: a3, type: md}]
+    verify: {kind: test, ref: checks/a3_test.py}
+    permissions: [net:https]
+    tools: [node]
+`
+	r := analyze(t, src)
+	if len(r.MinimalSplit) != 1 {
+		t.Fatalf("minimal split = %+v, want exactly one", r.MinimalSplit)
+	}
+	s := r.MinimalSplit[0]
+	if !strings.Contains(s.Note, "after s2") {
+		t.Errorf("split note = %q, want the cut after s2 (the only boundary)", s.Note)
+	}
+	if !strings.Contains(s.Note, "2 artifact handoffs") {
+		t.Errorf("split note = %q, want both crossing edges counted (a1 and a2)", s.Note)
+	}
+}

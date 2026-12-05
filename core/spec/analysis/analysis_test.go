@@ -678,3 +678,112 @@ func TestR1ComparesArtifactSchema(t *testing.T) {
 		}
 	}
 }
+
+// ---------------------------------------------------------------------------
+// BUG-18: a consumer listed before its producer is an ordered pair, not a
+// parallel branch. R4 must require independence in both directions, and the
+// minimal split must never cut between them.
+// ---------------------------------------------------------------------------
+
+// reversedPair lists a consumer before its producer, with differing
+// permissions, tools, and contracts so R1-R3 also fire.
+const reversedPair = `
+apiVersion: quadriga/v1
+kind: Intake
+metadata: {name: t}
+steps:
+  - id: consume
+    title: Consume the records
+    actor: tool
+    action: Read the records and summarize them
+    in: [{name: rows}]
+    out: [{name: report, type: md}]
+    verify: {kind: test, ref: checks/report_test.py}
+    permissions: [fs:read]
+    tools: [python]
+    context_cost: 1k
+  - id: produce
+    title: Produce the records
+    actor: tool
+    action: Build the records from the source
+    in: [{name: src}]
+    out: [{name: rows, type: json, schema: schemas/rows.json}]
+    verify: {kind: schema, ref: schemas/rows.json}
+    permissions: [net:https]
+    tools: [node]
+`
+
+// sortedPair is the same two steps in execution order.
+const sortedPair = `
+apiVersion: quadriga/v1
+kind: Intake
+metadata: {name: t}
+inputs: [{name: src}]
+steps:
+  - id: produce
+    title: Produce the records
+    actor: tool
+    action: Build the records from the source
+    in: [{name: src}]
+    out: [{name: rows, type: json, schema: schemas/rows.json}]
+    verify: {kind: schema, ref: schemas/rows.json}
+    permissions: [net:https]
+    tools: [node]
+    context_cost: 1k
+  - id: consume
+    title: Consume the records
+    actor: tool
+    action: Read the records and summarize them
+    in: [{name: rows}]
+    out: [{name: report, type: md}]
+    verify: {kind: test, ref: checks/report_test.py}
+    permissions: [fs:read]
+    tools: [python]
+`
+
+// rulesAfter returns the rules of the boundary after one step, or nil.
+func rulesAfter(r *Report, step string) []string {
+	for _, b := range r.Boundaries {
+		if b.After == step {
+			return b.Rules
+		}
+	}
+	return nil
+}
+
+// hasRule reports whether the rule list contains one rule.
+func hasRule(rules []string, rule string) bool {
+	for _, r := range rules {
+		if r == rule {
+			return true
+		}
+	}
+	return false
+}
+
+// TestR4RequiresNoDependencyEitherDirection: a reversed dependency pair is
+// strictly ordered, so R4 must not call it a parallel branch.
+func TestR4RequiresNoDependencyEitherDirection(t *testing.T) {
+	r := analyze(t, reversedPair)
+	rules := rulesAfter(r, "consume")
+	if rules == nil {
+		t.Fatal("no boundary after consume: R1-R3 must still fire on the contract change")
+	}
+	if hasRule(rules, "R4") {
+		t.Errorf("rules after consume = %v: consume depends on produce, so the pair is ordered, not parallel", rules)
+	}
+}
+
+// TestOutOfOrderIntakeMatchesSorted: the boundary rules at the cut between
+// the two steps are the same whichever order the steps are listed in.
+func TestOutOfOrderIntakeMatchesSorted(t *testing.T) {
+	reversed := rulesAfter(analyze(t, reversedPair), "consume")
+	sorted := rulesAfter(analyze(t, sortedPair), "produce")
+	if !reflect.DeepEqual(reversed, sorted) {
+		t.Errorf("boundary rules at the cut differ by listing order: %v (out of order) vs %v (sorted)",
+			reversed, sorted)
+	}
+	if hasRule(reversed, "R4") || hasRule(sorted, "R4") {
+		t.Errorf("R4 fired on an ordered pair: %v / %v", reversed, sorted)
+	}
+}

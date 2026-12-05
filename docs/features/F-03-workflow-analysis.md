@@ -67,8 +67,9 @@ Deterministic readings, so two analysts see the same candidates:
 - R2 compares permission domains (the part before the colon, `fs` in `fs:read`).
 - R3 requires both tool sets non-empty; two empty tool lists are not a
   capability difference.
-- R4 walks the dependency graph transitively: the next step must not depend
-  on the current one by any path.
+- R4 walks the dependency graph transitively in both directions: neither of
+  the two steps may depend on the other by any path. A consumer listed before
+  its producer is an ordered pair, not a parallel branch.
 - R5 uses one window budget of 200k tokens (`WindowBudget`, a constant, not a
   configuration: two analysts must score the same process identically). It
   fires once, at the first boundary where the accumulated `context_cost`
@@ -162,7 +163,7 @@ to run, prints the level blockers, and exits 1.
   ],
   "minimal_split": [
     {"agents": ["s1-s2", "s3-s4"],
-     "note": "1 artifact handoffs across the cut; strongest boundary after s2 (R1)"}
+     "note": "1 artifact handoffs across the cut, 0 backward; strongest boundary after s2 (R1)"}
   ],
   "blockers": [
     {"step": "s4", "issue": "human_gate", "advice": "solve human intervention before orchestration"}
@@ -179,7 +180,11 @@ to run, prints the level blockers, and exits 1.
 The verdict values are `multi_agent_recommended`, `split_possible`,
 `single_agent_enough`, and `not_suitable_for_automation` (the hard veto).
 `minimal_split` names each segment by its step span (`s1-s2`) and cuts at the
-strongest candidate boundary, with the artifact handoff count the cut buys.
+strongest candidate boundary, with the artifact handoff count the cut buys. A
+cut is legal only when no left step consumes from a right step — a split that
+puts a producer after its consumer deadlocks — so an illegal strongest
+boundary is skipped for the next strongest legal one, and the note counts the
+crossing edges in both directions.
 
 `--explain-score` prints the evidence behind each dimension and each boundary
 in the human output; the JSON output carries the evidence always.

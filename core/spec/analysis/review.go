@@ -3,6 +3,7 @@ package analysis
 import (
 	"fmt"
 	"math"
+	"sort"
 	"strings"
 
 	"github.com/stevedsun/quadriga/core/spec/intake"
@@ -127,42 +128,58 @@ func stepBlockers(in *intake.Intake) []Blocker {
 
 // MinimalSplit offers the minimal viable split (F-03 goals): two segments
 // cut at the strongest candidate boundary, with the handoff count that the cut
-// buys. A verdict without a split recommendation cannot be challenged, only
-// accepted.
+// buys. A cut is legal only when no left step consumes from a right step: a
+// split that puts a producer after its consumer deadlocks, so an illegal
+// strongest boundary is skipped for the next strongest legal one (BUG-18). A
+// verdict without a split recommendation cannot be challenged, only accepted.
 func MinimalSplit(in *intake.Intake, bounds []Boundary) []Split {
 	out := []Split{}
 	if len(bounds) == 0 || len(in.Steps) < 2 {
 		return out
 	}
-	// Strongest boundary: most rules, earliest on ties.
-	best := 0
-	for i, b := range bounds {
-		if len(b.Rules) > len(bounds[best].Rules) {
-			best = i
-		}
+	// Candidates strongest first; stable sort keeps the earliest on ties.
+	order := make([]int, len(bounds))
+	for i := range order {
+		order[i] = i
 	}
-	cut := indexOf(in, bounds[best].After)
-	if cut < 0 || cut+1 >= len(in.Steps) {
+	sort.SliceStable(order, func(a, b int) bool {
+		return len(bounds[order[a]].Rules) > len(bounds[order[b]].Rules)
+	})
+	edges := stepEdges(in)
+
+	for _, bi := range order {
+		b := bounds[bi]
+		cut := indexOf(in, b.After)
+		if cut < 0 || cut+1 >= len(in.Steps) {
+			continue
+		}
+		leftIDs := map[string]bool{}
+		for _, s := range in.Steps[:cut+1] {
+			leftIDs[s.ID] = true
+		}
+		// Every edge crossing the cut, in both directions. A backward
+		// edge (left step consuming from a right step) makes the cut
+		// illegal; a forward edge is one handoff the cut buys.
+		backward, forward := 0, 0
+		for _, e := range edges {
+			lf, lt := leftIDs[e.From], leftIDs[e.To]
+			switch {
+			case lf && !lt:
+				forward++
+			case lt && !lf:
+				backward++
+			}
+		}
+		if backward > 0 {
+			continue
+		}
+		out = append(out, Split{
+			Agents: []string{segmentName(in.Steps[:cut+1]), segmentName(in.Steps[cut+1:])},
+			Note: fmt.Sprintf("%d artifact handoffs across the cut, 0 backward; strongest boundary after %s (%s)",
+				forward, b.After, strings.Join(b.Rules, "+")),
+		})
 		return out
 	}
-	left, right := in.Steps[:cut+1], in.Steps[cut+1:]
-
-	leftIDs := map[string]bool{}
-	for _, s := range left {
-		leftIDs[s.ID] = true
-	}
-	handoffs := 0
-	for _, e := range stepEdges(in) {
-		if leftIDs[e.From] && !leftIDs[e.To] {
-			handoffs++
-		}
-	}
-
-	out = append(out, Split{
-		Agents: []string{segmentName(left), segmentName(right)},
-		Note: fmt.Sprintf("%d artifact handoffs across the cut; strongest boundary after %s (%s)",
-			handoffs, bounds[best].After, strings.Join(bounds[best].Rules, "+")),
-	})
 	return out
 }
 

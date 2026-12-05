@@ -1,11 +1,12 @@
 ---
 id: BUG-18
 kind: bug
-status: open
+status: fixed
 severity: medium
 area: core/spec/analysis
 found_in: fd7dd96
 feature: F-03
+verify: go test ./core/spec/analysis -run 'TestR4|TestOutOfOrder|TestMinimalSplit'
 ---
 # BUG-18 R4 Calls a Reverse Dependency a Parallel Branch
 
@@ -98,8 +99,11 @@ count includes every crossing edge.
 
 ## 7. Acceptance criteria
 
-- [ ] R4 fires only when neither step depends on the other
-- [ ] `minimal_split` never places a producer after its consumer
-- [ ] The handoff note accounts for edges crossing in both directions
-- [ ] An out-of-order intake produces the same boundary set as its topologically
-      sorted equivalent
+- [x] R4 fires only when neither step depends on the other <!-- verify: go test ./core/spec/analysis -run TestR4RequiresNoDependencyEitherDirection -->
+- [x] `minimal_split` never places a producer after its consumer <!-- verify: go test ./core/spec/analysis -run 'TestMinimalSplitRejectsIllegalCut|TestMinimalSplitFallsBackToLegalCut' -->
+- [x] The handoff note accounts for edges crossing in both directions <!-- verify: go test ./core/spec/analysis -run 'TestMinimalSplitCountsEveryCrossingEdge|TestMinimalSplitRejectsIllegalCut' -->
+- [x] An out-of-order intake produces the same boundary set as its topologically
+      sorted equivalent <!-- verify: go test ./core/spec/analysis -run TestOutOfOrderIntakeMatchesSorted -->
+
+The chosen cut is always legal, so its backward count is always zero; the note
+says so explicitly (`0 backward`) rather than leaving the direction unsaid.
