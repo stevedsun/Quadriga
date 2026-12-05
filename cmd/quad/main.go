@@ -55,7 +55,9 @@ func run(args []string) int {
 		return cmdMigrate(globals, args)
 	case "intake":
 		return cmdIntake(globals, args)
-	case "analyze", "plan", "run", "status", "logs", "verify", "memory", "skill":
+	case "analyze":
+		return cmdAnalyze(globals, args)
+	case "plan", "run", "status", "logs", "verify", "memory", "skill":
 		return cmdNotImplemented(globals, cmd, args)
 	case "help", "--help", "-h":
 		usage(os.Stdout)
@@ -90,7 +92,8 @@ Commands:
   intake validate       Validate an intake and report its level
   intake show [--tree] Show steps, artifacts, and dependencies
   intake diff <a> <b>   Compare two intake versions
-  analyze              Suitability assessment (F-03, not yet implemented)
+  analyze              Suitability verdict, boundaries, and blockers on an
+                       intake (F-03); writes analysis.json
   plan                 Synthesize a spec from a process (F-04, not yet implemented)
   run                  Schedule and execute (F-05, not yet implemented)
   status               Node status table for the current run (F-05)

@@ -120,13 +120,17 @@ func TestExplainValidSpec(t *testing.T) {
 }
 
 // TestNotImplementedStubs: the commands owned by later features exit 69 and
-// name their owning feature.
+// name their owning feature. analyze (F-03) landed, so it asserts the
+// spec-side failure instead: no intake file is a usage problem, not a stub.
 func TestNotImplementedStubs(t *testing.T) {
 	t.Chdir(t.TempDir())
-	for _, cmd := range []string{"analyze", "plan", "run", "status", "logs", "verify", "memory", "skill"} {
+	for _, cmd := range []string{"plan", "run", "status", "logs", "verify", "memory", "skill"} {
 		if code := run([]string{cmd}); code != exitNotImplemented {
 			t.Errorf("%s exit = %d, want %d", cmd, code, exitNotImplemented)
 		}
+	}
+	if code := run([]string{"analyze"}); code != exitSpecInvalid {
+		t.Errorf("analyze without an intake exit = %d, want %d (implemented; the missing file is a spec problem)", code, exitSpecInvalid)
 	}
 }
 
