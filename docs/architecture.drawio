@@ -1,0 +1,129 @@
+<mxfile host="app.diagrams.net" modified="2026-12-05T14:40:00.000Z" agent="quadriga" version="32.8.0">
+  <diagram id="quadriga-arch" name="Architecture">
+    <mxGraphModel dx="2110" dy="980" grid="0" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="2110" pageHeight="980" math="0" shadow="0" background="#FFFFFF">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+
+        <mxCell id="title" value="Quadriga 架构：核心与插件的依赖 / 调用关系" style="text;html=1;align=left;verticalAlign=middle;fontSize=26;fontStyle=1;fontColor=#14283F;fillColor=none;strokeColor=none;" vertex="1" parent="1">
+          <mxGeometry x="30" y="18" width="900" height="44" as="geometry" />
+        </mxCell>
+
+        <mxCell id="legend" value="&lt;b&gt;图例&lt;/b&gt;&lt;br&gt;&lt;font color=&quot;#33475B&quot;&gt;━━ 实线：调用 / 数据流&lt;/font&gt;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&lt;font color=&quot;#7A8699&quot;&gt;┅┅ 虚线：只读依赖 / 约束&lt;/font&gt;" style="text;html=1;align=left;verticalAlign=top;fontSize=14;fontColor=#44546A;fillColor=none;strokeColor=none;" vertex="1" parent="1">
+          <mxGeometry x="1560" y="22" width="520" height="60" as="geometry" />
+        </mxCell>
+
+        <mxCell id="inBox" value="输入侧 · 插件" style="rounded=1;arcSize=2;whiteSpace=wrap;html=1;fillColor=#F3F8F3;strokeColor=#4A7C4A;fontColor=#2C5A2C;verticalAlign=top;align=left;spacingLeft=12;spacingTop=8;fontSize=15;fontStyle=1;dashed=1;dashPattern=5 4;" vertex="1" parent="1">
+          <mxGeometry x="0" y="380" width="240" height="320" as="geometry" />
+        </mxCell>
+        <mxCell id="importer" value="导入器&lt;br&gt;&lt;font style=&quot;font-size:12px&quot;&gt;Jira / GitHub / 表格&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#E8F4E8;strokeColor=#4A7C4A;fontColor=#1F3B1F;fontSize=15;fontStyle=1;verticalAlign=middle;" vertex="1" parent="1">
+          <mxGeometry x="10" y="415" width="220" height="105" as="geometry" />
+        </mxCell>
+        <mxCell id="template" value="Intake 模板包&lt;br&gt;&lt;font style=&quot;font-size:12px&quot;&gt;纯数据，不是代码&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#E8F4E8;strokeColor=#4A7C4A;fontColor=#1F3B1F;fontSize=15;fontStyle=1;verticalAlign=middle;" vertex="1" parent="1">
+          <mxGeometry x="10" y="570" width="220" height="105" as="geometry" />
+        </mxCell>
+
+        <mxCell id="coreBox" value="CORE · 契约与裁决" style="rounded=1;arcSize=1;whiteSpace=wrap;html=1;fillColor=#F7F9FC;strokeColor=#94A9C4;strokeWidth=2;fontColor=#34567E;verticalAlign=top;align=left;spacingLeft=14;spacingTop=10;fontSize=17;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="290" y="360" width="1500" height="380" as="geometry" />
+        </mxCell>
+        <mxCell id="spec" value="Spec / Intake 校验&lt;br&gt;&lt;font style=&quot;font-size:12px&quot;&gt;schema · 引用 · 细化级别&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#E3EBF6;strokeColor=#34567E;fontColor=#14283F;fontSize=15;fontStyle=1;verticalAlign=middle;" vertex="1" parent="1">
+          <mxGeometry x="320" y="410" width="230" height="120" as="geometry" />
+        </mxCell>
+        <mxCell id="analyze" value="分析与规划骨架&lt;br&gt;&lt;font style=&quot;font-size:12px&quot;&gt;评分 · 硬否决 · 确定性骨架&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#E3EBF6;strokeColor=#34567E;fontColor=#14283F;fontSize=15;fontStyle=1;verticalAlign=middle;" vertex="1" parent="1">
+          <mxGeometry x="620" y="410" width="240" height="120" as="geometry" />
+        </mxCell>
+        <mxCell id="sched" value="调度运行时&lt;br&gt;&lt;font style=&quot;font-size:12px&quot;&gt;准入 · 三轴状态 · 预算 · 熔断&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#E3EBF6;strokeColor=#34567E;fontColor=#14283F;fontSize=15;fontStyle=1;verticalAlign=middle;" vertex="1" parent="1">
+          <mxGeometry x="930" y="410" width="250" height="120" as="geometry" />
+        </mxCell>
+        <mxCell id="gate" value="交付裁决&lt;br&gt;&lt;font style=&quot;font-size:12px&quot;&gt;门禁策略 · 内容寻址 · 交接&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#E3EBF6;strokeColor=#34567E;fontColor=#14283F;fontSize=15;fontStyle=1;verticalAlign=middle;" vertex="1" parent="1">
+          <mxGeometry x="1250" y="410" width="240" height="120" as="geometry" />
+        </mxCell>
+        <mxCell id="event" value="事件流与 run 记录&lt;br&gt;&lt;font style=&quot;font-size:12px&quot;&gt;manifest · 重建校验&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#E3EBF6;strokeColor=#34567E;fontColor=#14283F;fontSize=15;fontStyle=1;verticalAlign=middle;" vertex="1" parent="1">
+          <mxGeometry x="1560" y="410" width="200" height="120" as="geometry" />
+        </mxCell>
+        <mxCell id="registry" value="插件注册 / ABI&lt;br&gt;&lt;font style=&quot;font-size:12px&quot;&gt;能力声明 · lockfile&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#E3EBF6;strokeColor=#34567E;fontColor=#14283F;fontSize=15;fontStyle=1;verticalAlign=middle;" vertex="1" parent="1">
+          <mxGeometry x="620" y="590" width="240" height="100" as="geometry" />
+        </mxCell>
+        <mxCell id="policy" value="策略内核&lt;br&gt;&lt;font style=&quot;font-size:12px&quot;&gt;权限 · 只读 · 凭据&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#E3EBF6;strokeColor=#34567E;fontColor=#14283F;fontSize=15;fontStyle=1;verticalAlign=middle;" vertex="1" parent="1">
+          <mxGeometry x="930" y="590" width="250" height="100" as="geometry" />
+        </mxCell>
+
+        <mxCell id="execBox" value="执行侧 · 插件" style="rounded=1;arcSize=2;whiteSpace=wrap;html=1;fillColor=#FFF9F2;strokeColor=#C77C2B;fontColor=#8A5312;verticalAlign=top;align=left;spacingLeft=12;spacingTop=8;fontSize=15;fontStyle=1;dashed=1;dashPattern=5 4;" vertex="1" parent="1">
+          <mxGeometry x="590" y="170" width="930" height="180" as="geometry" />
+        </mxCell>
+        <mxCell id="analyzer" value="分析规则包&lt;br&gt;&lt;font style=&quot;font-size:12px&quot;&gt;领域边界信号&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFF3E0;strokeColor=#C77C2B;fontColor=#5A3510;fontSize=15;fontStyle=1;verticalAlign=middle;" vertex="1" parent="1">
+          <mxGeometry x="620" y="205" width="240" height="105" as="geometry" />
+        </mxCell>
+        <mxCell id="adapter" value="适配器&lt;br&gt;&lt;font style=&quot;font-size:12px&quot;&gt;Claude Code / Codex / ACP / HTTP&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFF3E0;strokeColor=#C77C2B;fontColor=#5A3510;fontSize=15;fontStyle=1;verticalAlign=middle;" vertex="1" parent="1">
+          <mxGeometry x="930" y="205" width="250" height="105" as="geometry" />
+        </mxCell>
+        <mxCell id="validator" value="校验器&lt;br&gt;&lt;font style=&quot;font-size:12px&quot;&gt;schema / 测试 / diff&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFF3E0;strokeColor=#C77C2B;fontColor=#5A3510;fontSize=15;fontStyle=1;verticalAlign=middle;" vertex="1" parent="1">
+          <mxGeometry x="1250" y="205" width="240" height="105" as="geometry" />
+        </mxCell>
+
+        <mxCell id="outBox" value="输出侧 · 插件" style="rounded=1;arcSize=2;whiteSpace=wrap;html=1;fillColor=#F8F5FB;strokeColor=#6B5B95;fontColor=#4A3D6B;verticalAlign=top;align=left;spacingLeft=12;spacingTop=8;fontSize=15;fontStyle=1;dashed=1;dashPattern=5 4;" vertex="1" parent="1">
+          <mxGeometry x="1830" y="390" width="240" height="360" as="geometry" />
+        </mxCell>
+        <mxCell id="ui" value="Web UI / 重放" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#EFEAF6;strokeColor=#6B5B95;fontColor=#2E2542;fontSize=14;fontStyle=1;verticalAlign=middle;" vertex="1" parent="1">
+          <mxGeometry x="1850" y="425" width="200" height="85" as="geometry" />
+        </mxCell>
+        <mxCell id="report" value="报告与通知" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#EFEAF6;strokeColor=#6B5B95;fontColor=#2E2542;fontSize=14;fontStyle=1;verticalAlign=middle;" vertex="1" parent="1">
+          <mxGeometry x="1850" y="530" width="200" height="85" as="geometry" />
+        </mxCell>
+        <mxCell id="export" value="导出" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#EFEAF6;strokeColor=#6B5B95;fontColor=#2E2542;fontSize=14;fontStyle=1;verticalAlign=middle;" vertex="1" parent="1">
+          <mxGeometry x="1850" y="635" width="200" height="85" as="geometry" />
+        </mxCell>
+
+        <mxCell id="e1" value="写入" style="edgeStyle=none;rounded=0;html=1;endArrow=block;endFill=1;strokeColor=#33475B;strokeWidth=1.5;fontSize=12;fontColor=#44546A;labelBackgroundColor=#FFFFFF;" edge="1" parent="1" source="importer" target="spec" exitX="1" exitY="0.5" entryX="0" entryY="0.35">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e2" value="读取" style="edgeStyle=none;rounded=0;html=1;endArrow=block;endFill=1;strokeColor=#7A8699;strokeWidth=1.5;dashed=1;dashPattern=6 4;fontSize=12;fontColor=#44546A;labelBackgroundColor=#FFFFFF;" edge="1" parent="1" source="template" target="spec" exitX="1" exitY="0.5" entryX="0" entryY="0.75">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e3" value="intake" style="edgeStyle=none;rounded=0;html=1;endArrow=block;endFill=1;strokeColor=#33475B;strokeWidth=1.5;fontSize=12;fontColor=#44546A;labelBackgroundColor=#FFFFFF;" edge="1" parent="1" source="spec" target="analyze" exitX="1" exitY="0.5" entryX="0" entryY="0.5">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e4" value="spec" style="edgeStyle=none;rounded=0;html=1;endArrow=block;endFill=1;strokeColor=#33475B;strokeWidth=1.5;fontSize=12;fontColor=#44546A;labelBackgroundColor=#FFFFFF;" edge="1" parent="1" source="analyze" target="sched" exitX="1" exitY="0.5" entryX="0" entryY="0.5">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e5" value="交付物" style="edgeStyle=none;rounded=0;html=1;endArrow=block;endFill=1;strokeColor=#33475B;strokeWidth=1.5;fontSize=12;fontColor=#44546A;labelBackgroundColor=#FFFFFF;" edge="1" parent="1" source="sched" target="gate" exitX="1" exitY="0.5" entryX="0" entryY="0.5">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e6" value="裁决" style="edgeStyle=none;rounded=0;html=1;endArrow=block;endFill=1;strokeColor=#33475B;strokeWidth=1.5;fontSize=12;fontColor=#44546A;labelBackgroundColor=#FFFFFF;" edge="1" parent="1" source="gate" target="event" exitX="1" exitY="0.5" entryX="0" entryY="0.5">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <mxCell id="e7" value="调用" style="edgeStyle=none;rounded=0;html=1;endArrow=block;endFill=1;strokeColor=#33475B;strokeWidth=1.5;fontSize=12;fontColor=#44546A;labelBackgroundColor=#FFFFFF;" edge="1" parent="1" source="analyze" target="analyzer" exitX="0.5" exitY="0" entryX="0.5" entryY="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e8" value="派发" style="edgeStyle=none;rounded=0;html=1;endArrow=block;endFill=1;strokeColor=#33475B;strokeWidth=1.5;fontSize=12;fontColor=#44546A;labelBackgroundColor=#FFFFFF;" edge="1" parent="1" source="sched" target="adapter" exitX="0.5" exitY="0" entryX="0.5" entryY="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e9" value="校验" style="edgeStyle=none;rounded=0;html=1;endArrow=block;endFill=1;strokeColor=#33475B;strokeWidth=1.5;fontSize=12;fontColor=#44546A;labelBackgroundColor=#FFFFFF;" edge="1" parent="1" source="gate" target="validator" exitX="0.5" exitY="0" entryX="0.5" entryY="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <mxCell id="e10" value="能力查询" style="edgeStyle=none;rounded=0;html=1;endArrow=block;endFill=1;strokeColor=#7A8699;strokeWidth=1.5;dashed=1;dashPattern=6 4;fontSize=12;fontColor=#44546A;labelBackgroundColor=#FFFFFF;" edge="1" parent="1" source="sched" target="registry" exitX="0.15" exitY="1" entryX="0.9" entryY="0">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e11" value="权限约束" style="edgeStyle=none;rounded=0;html=1;endArrow=block;endFill=1;strokeColor=#7A8699;strokeWidth=1.5;dashed=1;dashPattern=6 4;fontSize=12;fontColor=#44546A;labelBackgroundColor=#FFFFFF;" edge="1" parent="1" source="policy" target="sched" exitX="0.5" exitY="0" entryX="0.5" entryY="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <mxCell id="e12" value="只读" style="edgeStyle=none;rounded=0;html=1;endArrow=block;endFill=1;strokeColor=#7A8699;strokeWidth=1.5;dashed=1;dashPattern=6 4;fontSize=12;fontColor=#44546A;labelBackgroundColor=#FFFFFF;" edge="1" parent="1" source="event" target="ui" exitX="1" exitY="0.3" entryX="0" entryY="0.5">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e13" style="edgeStyle=none;rounded=0;html=1;endArrow=block;endFill=1;strokeColor=#7A8699;strokeWidth=1.5;dashed=1;dashPattern=6 4;" edge="1" parent="1" source="event" target="report" exitX="1" exitY="0.6" entryX="0" entryY="0.5">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e14" style="edgeStyle=none;rounded=0;html=1;endArrow=block;endFill=1;strokeColor=#7A8699;strokeWidth=1.5;dashed=1;dashPattern=6 4;" edge="1" parent="1" source="event" target="export" exitX="1" exitY="0.85" entryX="0" entryY="0.5">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <mxCell id="foot" value="依赖方向单向：插件 → 核心契约；核心永不 import 插件。核心内不出现业务名词。" style="text;html=1;align=left;verticalAlign=middle;fontSize=13;fontColor=#7A8699;fillColor=none;strokeColor=none;" vertex="1" parent="1">
+          <mxGeometry x="30" y="800" width="900" height="30" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
