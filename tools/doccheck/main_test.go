@@ -105,3 +105,26 @@ func TestParseDocAcceptsCRLF(t *testing.T) {
 		t.Fatalf("front matter = %+v", d.Meta)
 	}
 }
+
+// TestSelectDocsValidatesBeforeFiltering pins the --only bug: filtering the
+// list first made every referenced feature look missing, because the feature
+// document was dropped before the cross-reference check ran.
+func TestSelectDocsValidatesBeforeFiltering(t *testing.T) {
+	docs := []doc{
+		{Meta: meta{ID: "F-01", Kind: "feature", Status: "draft"}},
+		{Meta: meta{ID: "BUG-99", Kind: "bug", Status: "open", Feature: "F-01"}},
+	}
+	got := selectDocs(docs, "BUG-99")
+	if len(got) != 1 || got[0].Meta.ID != "BUG-99" {
+		t.Fatalf("selectDocs returned %d documents", len(got))
+	}
+	if len(got[0].Errors) != 0 {
+		t.Fatalf("a real reference was reported missing: %v", got[0].Errors)
+	}
+
+	docs[1].Meta.Feature = "F-99"
+	got = selectDocs(docs, "BUG-99")
+	if len(got) != 1 || len(got[0].Errors) == 0 {
+		t.Fatal("a dangling feature reference must still be reported when filtering")
+	}
+}

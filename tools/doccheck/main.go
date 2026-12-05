@@ -96,10 +96,7 @@ func main() {
 	if err != nil {
 		fatal(err)
 	}
-	if *only != "" {
-		docs = filterDocs(docs, *only)
-	}
-	validateCrossReferences(docs)
+	docs = selectDocs(docs, *only)
 
 	for i := range docs {
 		checkDoc(&docs[i], *root, *timeout, *write)
@@ -382,6 +379,17 @@ func writeCheckboxes(d *doc) (int, error) {
 		return 0, nil
 	}
 	return changed, os.WriteFile(d.Path, []byte(strings.Join(d.lines, "\n")), 0o644)
+}
+
+// selectDocs validates cross references on the full set before filtering.
+// Filtering first would make every `feature:` and `depends_on:` look missing,
+// because the referenced document was dropped with the rest.
+func selectDocs(all []doc, only string) []doc {
+	validateCrossReferences(all)
+	if only == "" {
+		return all
+	}
+	return filterDocs(all, only)
 }
 
 func validateCrossReferences(docs []doc) {
