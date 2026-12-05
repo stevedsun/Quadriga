@@ -24,6 +24,7 @@ jobs:
       # not hide real findings, and the race detector runs on every platform
       # so a concurrency bug is caught in CI before it ships.
       - name: check formatting (gofmt)
+        shell: bash # the step is bash syntax; Windows defaults to PowerShell
         run: test -z "$(gofmt -l .)" || (gofmt -l .; exit 1)
       - run: go vet ./...
       # staticcheck catches what go vet cannot, e.g. write-only variables
