@@ -1,0 +1,15 @@
+apiVersion: quadriga/v1
+kind: Intake
+metadata:
+  name: data-review
+  version: 1
+
+steps:
+  - id: s1
+    title: Collect the raw data
+    actor: human
+    action: Gather the raw data from wherever it currently lives
+  - id: s2
+    title: Review the data
+    actor: human
+    action: Read through the data and note what looks wrong

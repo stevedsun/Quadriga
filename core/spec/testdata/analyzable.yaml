@@ -1,0 +1,74 @@
+apiVersion: quadriga/v1
+kind: Intake
+metadata:
+  name: data-review
+  owner: alex
+  version: 3
+
+context:
+  domain: internal data quality review
+  constraints: [no external network, at most 500 rows per run]
+  known_failures: [source column names change every quarter]
+
+inputs:
+  - {name: source-sheet, type: file, format: xlsx, required: true}
+
+steps:
+  - id: s1
+    title: Read the source sheet
+    actor: tool
+    action: Read rows from the source workbook and convert them to structured records
+    in:
+      - {name: source-sheet, type: file, format: xlsx, required: true}
+    out:
+      - {name: rows, type: json, schema: schemas/rows.json, required: true}
+    verify:
+      kind: schema
+      ref: schemas/rows.json
+    human_check: false
+    permissions: [fs:read]
+    tools: [python]
+    context_cost: 12k
+    duration: 5m
+
+  - id: s2
+    title: Flag anomalies in the records
+    actor: llm
+    action: Review each record and flag entries that look inconsistent
+    in:
+      - {name: rows, type: json, required: true}
+    out:
+      - {name: anomalies, type: json, schema: schemas/anomalies.json, required: true}
+    verify:
+      kind: schema
+      ref: schemas/anomalies.json
+    permissions: [fs:read]
+
+  - id: s3
+    title: Summarize the findings
+    actor: tool
+    action: Aggregate flagged entries into a short findings document
+    in:
+      - {name: anomalies, type: json, required: true}
+    out:
+      - {name: findings, type: md, required: true}
+    verify:
+      kind: test
+      ref: checks/findings_test.py
+    permissions: [fs:read]
+    tools: [python]
+
+  - id: s4
+    title: Approve the findings
+    actor: human
+    action: Read the findings and approve them or send them back with comments
+    in:
+      - {name: findings, type: md, required: true}
+    out:
+      - {name: approval, type: md, required: true}
+    verify:
+      kind: manual
+    human_check: true
+    permissions: []
+    context_cost: 4k
+    duration: 10m

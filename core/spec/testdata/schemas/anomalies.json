@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "array",
+  "items": {
+    "type": "object",
+    "required": ["id", "reason"],
+    "properties": {
+      "id": {"type": "string"},
+      "reason": {"type": "string"}
+    }
+  }
+}
