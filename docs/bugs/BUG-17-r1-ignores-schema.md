@@ -1,11 +1,12 @@
 ---
 id: BUG-17
 kind: bug
-status: open
+status: fixed
 severity: medium
 area: core/spec/analysis
 found_in: fd7dd96
 feature: F-03
+verify: go test ./core/spec/analysis -run TestR1ComparesArtifactSchema
 ---
 # BUG-17 Rule R1 Ignores the Artifact Schema
 
@@ -88,6 +89,9 @@ pair.
 
 ## 7. Acceptance criteria
 
-- [ ] A schema change between adjacent steps produces an R1 boundary
-- [ ] Two steps with identical contracts produce no R1 boundary
-- [ ] The F-03 table and the deterministic readings describe the same rule
+- [x] A schema change between adjacent steps produces an R1 boundary <!-- verify: go test ./core/spec/analysis -run TestR1ComparesArtifactSchema -->
+- [x] Two steps with identical contracts produce no R1 boundary <!-- verify: go test ./core/spec/analysis -run TestR1ComparesArtifactSchema -->
+- [x] The F-03 table and the deterministic readings describe the same rule <!-- verify: none -->
+
+`verify: none` on the last criterion: the agreement of two prose statements is
+a human judgment; the unit test proves the behavior both statements describe.

@@ -585,12 +585,14 @@ func TestMinimalSplit(t *testing.T) {
 	if len(s.Agents) != 2 {
 		t.Fatalf("split agents = %q, want two segments", s.Agents)
 	}
-	// The strongest boundary in the fixture is after s2 ([R1 R2 R3]).
-	if !strings.Contains(s.Note, "after s2") {
-		t.Errorf("split note = %q, want the cut after s2 (the strongest boundary)", s.Note)
+	// The strongest boundaries in the fixture are after s1 and after s2
+	// (both [R1 R2 R3]: the schema change makes both cuts contract changes).
+	// Ties go to the earliest, so the cut falls after s1.
+	if !strings.Contains(s.Note, "after s1") {
+		t.Errorf("split note = %q, want the cut after s1 (earliest of the strongest boundaries)", s.Note)
 	}
 	if !strings.Contains(s.Note, "1 artifact handoffs") {
-		t.Errorf("split note = %q, want the flags artifact counted as the one handoff", s.Note)
+		t.Errorf("split note = %q, want the rows artifact counted as the one handoff", s.Note)
 	}
 }
 

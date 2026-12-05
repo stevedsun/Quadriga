@@ -1,6 +1,7 @@
 package analysis
 
 import (
+	"fmt"
 	"reflect"
 	"testing"
 
@@ -613,6 +614,67 @@ steps:
 		}
 		if len(got.Evidence) != 1 {
 			t.Errorf("%s: evidence = %q, want exactly one line", tc.rule, got.Evidence)
+		}
+	}
+}
+
+// ---------------------------------------------------------------------------
+// BUG-17: R1 compares the artifact schema, not only type/format. Same format
+// with a different schema file is still a contract change.
+// ---------------------------------------------------------------------------
+
+// r1Fixture builds a two-step chain holding every rule constant except the
+// out schemas, which the two cases vary.
+const r1Fixture = `
+apiVersion: quadriga/v1
+kind: Intake
+metadata: {name: t}
+steps:
+  - id: s1
+    title: First
+    actor: tool
+    action: Do the first part
+    in: [{name: src}]
+    out: [{name: rows, type: json, schema: schemas/%s}]
+    verify: {kind: schema, ref: schemas/%s}
+    permissions: [fs:read]
+    tools: [python]
+    context_cost: 1k
+  - id: s2
+    title: Second
+    actor: tool
+    action: Do the second part
+    in: [{name: rows}]
+    out: [{name: out2, type: json, schema: schemas/%s}]
+    verify: {kind: schema, ref: schemas/%s}
+    permissions: [fs:read]
+    tools: [python]
+`
+
+// TestR1ComparesArtifactSchema: a schema change between adjacent steps fires
+// R1; identical contracts fire nothing.
+func TestR1ComparesArtifactSchema(t *testing.T) {
+	r := analyze(t, fmt.Sprintf(r1Fixture, "rows.json", "rows.json", "out2.json", "out2.json"))
+	var got *Boundary
+	for i := range r.Boundaries {
+		if r.Boundaries[i].After == "s1" {
+			got = &r.Boundaries[i]
+		}
+	}
+	if got == nil {
+		t.Fatal("no boundary after s1: a schema change is an artifact contract change and must fire R1")
+	}
+	if len(got.Rules) != 1 || got.Rules[0] != "R1" {
+		t.Errorf("rules after s1 = %v, want exactly [R1]", got.Rules)
+	}
+	if len(got.Evidence) != 1 {
+		t.Errorf("evidence = %q, want exactly one line", got.Evidence)
+	}
+
+	r = analyze(t, fmt.Sprintf(r1Fixture, "rows.json", "rows.json", "rows.json", "rows.json"))
+	for _, b := range r.Boundaries {
+		if b.After == "s1" {
+			t.Errorf("identical contracts fired %v: R1 must not fire on every pair", b.Rules)
 		}
 	}
 }

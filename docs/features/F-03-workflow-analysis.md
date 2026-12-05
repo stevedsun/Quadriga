@@ -61,7 +61,9 @@ Deterministic readings, so two analysts see the same candidates:
 
 - A boundary sits between two adjacent steps and is named by the step after
   which it falls (`after: s2`).
-- R1 compares the set of `out` contracts (`type/format`) of the two steps.
+- R1 compares the set of `out` contracts (`type/format`, plus the schema file
+  when declared) of the two steps. A schema change with the same format is a
+  contract change.
 - R2 compares permission domains (the part before the colon, `fs` in `fs:read`).
 - R3 requires both tool sets non-empty; two empty tool lists are not a
   capability difference.

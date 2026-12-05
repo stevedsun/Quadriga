@@ -110,14 +110,19 @@ func dependsOn(pred map[int][]int, consumer, producer int) bool {
 }
 
 // contractSet is the set of out artifact contracts of one step, as
-// "type/format" strings. Two steps with the same set share an artifact
-// contract; a change is a boundary candidate (R1).
+// "type/format@schema" strings (the schema part only when declared). Two
+// steps with the same set share an artifact contract; a change is a boundary
+// candidate (R1). The schema is part of the contract: same format with a
+// different schema file is still a contract change.
 func contractSet(s intake.Step) map[string]bool {
 	m := map[string]bool{}
 	for _, o := range s.Out {
 		c := o.Type
 		if o.Format != "" {
 			c += "/" + o.Format
+		}
+		if o.Schema != "" {
+			c += "@" + o.Schema
 		}
 		m[c] = true
 	}
