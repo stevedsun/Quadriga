@@ -1,78 +1,85 @@
-# Quadriga 未来待定计划
+# Quadriga Deferred Work
 
-这里放**明确暂缓但不想丢**的东西。设计文档只写当前认定的方案；还没定论、
-被推迟、或要等真实数据才能判断的，全部落到这里，避免散落在各篇的「开放问题」里
-随文档一起腐烂。
+This file holds work that we **decided to postpone but do not want to lose**.
+The design documents describe the current decisions only. Unresolved items,
+postponed items, and items that need real data go here. This keeps them out of
+the "Open questions" sections, where they would rot with the documents.
 
-## 使用规则
+## Rules of use
 
-- 只有三件事能进这里：**已决定暂缓**、**需要外部条件才能决策**、**成本过高暂时不做**
-- 每条必须写清触发条件，没有触发条件的想法不进
-- 条目被采纳时，从本文件删除，改动落到对应 feature 文档原文
-- 状态：`待定` / `观察中` / `已排期` / `已关闭`
+- Only three kinds of item belong here: **decided to postpone**, **needs an external condition**, **too costly for now**
+- Every item needs a trigger condition. An idea without a trigger does not enter.
+- When an item is accepted, delete it here and change the feature document itself.
+- Status: `Pending` / `Watching` / `Scheduled` / `Closed`
 
-## 条目
+## Items
 
-| ID | 来源 | 条目 | 触发条件 | 状态 |
+| ID | Source | Item | Trigger | Status |
 |---|---|---|---|---|
-| B-01 | F-02 | 从真实运行记录反向生成 intake | v1 积累 ≥10 个真实 run | 待定 |
-| B-02 | F-01 | 多文件 spec（按节点拆文件） | 单 spec 超过 400 行 | 待定 |
-| B-03 | F-01 | `out.path` 改为逻辑名 + 存储后端解析 | 需要接远端/多后端存储 | 待定 |
-| B-04 | F-03 | 并行度的工作量估算替代方案 | 用户反馈填不准导致的误判 ≥3 例 | 待定 |
-| B-05 | F-03 | 独立的「流程质量分」 | 适合性判定与流程审查被混用 | 待定 |
-| B-06 | F-04 | 多次 plan 之间做 diff 并解释变化 | 用户开始反复生成同一流程 | 待定 |
-| B-07 | F-04 | 规划模型可配置 | 单一模型风格成为明确瓶颈 | 待定 |
-| B-08 | F-05 | 并行上限按硬件自动探测 | 默认值在 ≥5 种机型上被手工调整 | 待定 |
-| B-09 | F-05 | exception 状态无限等待 | 出现需要跨天人工介入的 run | 待定 |
-| B-10 | F-05 | 租约机制防同一 run 被双进程接管 | 引入多副本或长时间守护 | 待定 |
-| B-11 | F-06 | 二进制交付物的版本比对 | 首个图片/PDF 类交付物需求 | 待定 |
-| B-12 | F-06 | 内置 validator 集合 | 用户重复手写 ≥3 次同类校验 | 观察中 |
-| B-13 | F-06 | 快照 diff 阈值可配置与默认值标定 | 首次接入 UI 快照类交付物 | 待定 |
-| B-14 | F-07 | ACP 版本兼容矩阵 | ACP 协议出现不兼容升级 | 观察中 |
-| B-15 | F-07 | 常驻适配器进程 | 启动开销占端到端时长 >15% | 待定 |
-| B-16 | F-07 | 远端 HTTP harness 的会话归属方案 | 接入第一个有状态的远端服务 | 待定 |
-| B-17 | F-08 | Skill 之间声明依赖并组合 | 出现跨 3 层复用的能力组合 | 待定 |
-| B-18 | F-08 | 同一能力多实现时的自动选择 | 能力注册表出现重复实现 | 待定 |
-| B-19 | F-08 | MCP 流式透传 | 接入返回大对象的 MCP server | 待定 |
-| B-20 | F-09 | 记忆 TTL 与「最后验证时间」更新方式 | team 层出现被证伪的陈旧事实 | 待定 |
-| B-21 | F-09 | 记忆引用计数用于清理 | team 层条目 >2000 | 待定 |
-| B-22 | F-09 | 向量检索 | 关键词召回率实测 <70% | 待定 |
-| B-23 | F-10 | 事件格式对齐 OpenTelemetry | 需要接外部可观测平台 | 待定 |
-| B-24 | F-10 | 原始日志保留策略 | 首次出现需要回看原始输出的排查 | 待定 |
-| B-25 | F-10 | 多 run 并发时的目录布局 | 单目录 run 数 >200 | 待定 |
-| B-26 | F-11 | 审批多人会签 | 出现需要双人复核的合规场景 | 待定 |
-| B-27 | F-11 | 策略静态分析器（预演所需权限） | 权限配置成为主要报错来源 | 待定 |
-| B-28 | README | Web UI | v2 全部 feature 落地 | 已排期（v3）|
-| B-29 | README | 分布式调度（跨机器） | 单机资源成为瓶颈 | 待定 |
-| B-30 | README | Skill 市场 | 有 ≥10 个外部贡献者 | 待定 |
-| B-31 | README | 成功路径固化为可复用 skill | v2 有足够多的重复 run 样本 | 已排期（v3）|
+| B-01 | F-02 | Generate intake backwards from a real run record | v1 collects 10 or more real runs | Pending |
+| B-02 | F-01 | Multi-file spec (split by node) | One spec exceeds 400 lines | Pending |
+| B-03 | F-01 | Change `out.path` to a logical name plus storage backend resolution | A remote or multi-backend store is needed | Pending |
+| B-04 | F-03 | Alternative workload estimate for parallelism | Users report 3 or more misjudgments from bad estimates | Pending |
+| B-05 | F-03 | Separate "process quality score" | Suitability and process review get mixed up | Pending |
+| B-06 | F-04 | Diff between successive plans, with an explanation | Users start generating the same process repeatedly | Pending |
+| B-07 | F-04 | Configurable planning model | One model's style becomes a clear bottleneck | Pending |
+| B-08 | F-05 | Detect the parallelism limit from hardware | The default gets adjusted by hand on 5 or more machine types | Pending |
+| B-09 | F-05 | Wait indefinitely in the exception state | A run needs human input across more than one day | Pending |
+| B-10 | F-05 | Lease mechanism to stop two processes from taking one run | Multiple replicas or a long-running daemon arrives | Pending |
+| B-11 | F-06 | Version comparison for binary artifacts | The first image or PDF artifact appears | Pending |
+| B-12 | F-06 | Built-in validator set | Users hand-write the same check 3 or more times | Watching |
+| B-13 | F-06 | Configurable snapshot diff threshold and calibrated defaults | The first UI snapshot artifact arrives | Pending |
+| B-14 | F-07 | ACP version compatibility matrix | ACP ships a breaking upgrade | Watching |
+| B-15 | F-07 | Long-lived adapter process | Startup cost exceeds 15% of end-to-end time | Pending |
+| B-16 | F-07 | Session ownership for remote HTTP harnesses | The first stateful remote service is connected | Pending |
+| B-17 | F-08 | Skills declare dependencies and compose | A capability combination is reused across 3 layers | Pending |
+| B-18 | F-08 | Automatic choice between several implementations of one capability | The capability registry holds duplicate implementations | Pending |
+| B-19 | F-08 | MCP streaming passthrough | An MCP server returns large objects | Pending |
+| B-20 | F-09 | Memory TTL and how to refresh "last verified" | A stale fact in the team layer is disproved | Pending |
+| B-21 | F-09 | Memory reference counts for cleanup | The team layer exceeds 2000 entries | Pending |
+| B-22 | F-09 | Vector retrieval | Keyword recall measures below 70% | Pending |
+| B-23 | F-10 | Align the event format with OpenTelemetry | An external observability platform must connect | Pending |
+| B-24 | F-10 | Raw log retention policy | The first investigation needs the original output | Pending |
+| B-25 | F-10 | Directory layout for concurrent runs | One directory holds more than 200 runs | Pending |
+| B-26 | F-11 | Multi-person approval | A compliance case needs two reviewers | Pending |
+| B-27 | F-11 | Static policy analyzer (preview required permissions) | Permission configuration becomes the main source of errors | Pending |
+| B-28 | README | Web UI | Every v2 feature has landed | Scheduled (v3) |
+| B-29 | README | Distributed scheduling (across machines) | One machine runs out of resources | Pending |
+| B-30 | README | Skill marketplace | 10 or more external contributors | Pending |
+| B-31 | README | Turn a successful path into a reusable skill | v2 has enough repeated run samples | Scheduled (v3) |
 
-## 展开条目
+## Detailed items
 
-### B-01 从真实运行记录反向生成 intake
+### B-01 Generate intake backwards from a real run record
 
-**是什么**：把一次真实任务的执行过程（命令历史、产出文件、卡点、人工修改）自动
-还原成 F-03 需要的结构化 intake，用户只需确认和修正，不需要从头填表。
+**What it is**: take the execution trace of one real task (command history,
+output files, blockers, manual edits) and turn it into the structured intake that
+F-03 needs. The user confirms and corrects the result instead of filling a form
+from scratch.
 
-**为什么值得做**：人工填写 intake 有两个已知缺陷。一是用户会漏报验收标准，
-而这恰好是边界判定最依赖的信号；二是人会按「自己以为的流程」填，与「实际做的流程」
-有系统性偏差。运行记录里两者都有。
+**Why it is worth doing**: manual intake has two known defects. First, users omit
+acceptance criteria, and those are the signal that boundary detection depends on
+most. Second, people describe the process they believe they follow, which differs
+systematically from the process they actually follow. A run record contains both.
 
-**为什么暂缓**：需要先有真实 run 的数据形态。v1 的 run 目录（F-10）本身就会积累
-命令、交付物、事件流，等样本足够再设计反向提取，比现在凭空猜字段更靠谱。
+**Why it is postponed**: we need real run data first. The v1 run directory (F-10)
+already collects commands, artifacts, and events. Once enough samples exist, a
+design based on them will be more reliable than guessing fields now.
 
-**将来的形态**：`quad intake --from-run <run-id>` 输出 draft intake +
-待人工确认清单，与 `quad plan` 串成一条链路。
+**Future form**: `quad intake --from-run <run-id>` prints a draft intake plus a
+list of items for human confirmation. It joins `quad plan` into one pipeline.
 
-**前置**：F-10 稳定；至少 10 个真实 run；明确哪些信号可用（事件流里有，命令历史未必有）。
+**Prerequisites**: F-10 is stable. At least 10 real runs exist. We know which
+signals are available. The event stream has some of them. The command history
+may not.
 
-**估时**：3–5 天（不含数据积累）。
+**Estimate**: 3 to 5 days, not counting data collection.
 
-## 已否决（留档，避免重复讨论）
+## Rejected (kept to avoid repeat discussion)
 
-| 想法 | 否决理由 |
+| Idea | Reason for rejection |
 |---|---|
-| 在 Go 里内嵌 agent 循环 | 动态性差、插件难写，且与进程隔离的架构冲突 |
-| 用 LLM 做唯一的调度器 | 路径不可预测、不可审计，成本不可控 |
-| 让模型判官作为交付物的唯一门禁 | 可被说服，等于没有验收 |
-| 跨用户共享记忆 | 权限与隐私边界无法收敛，v1 不设例外 |
+| Embed the agent loop in Go | Poor dynamic behavior, hard to write plugins, conflicts with process isolation |
+| Use an LLM as the only scheduler | Unpredictable paths, no audit trail, uncontrolled cost |
+| Let a model judge be the only gate for artifacts | It can be persuaded, which means there is no acceptance check |
+| Share memory across users | Permission and privacy boundaries do not converge. v1 has no exception. |

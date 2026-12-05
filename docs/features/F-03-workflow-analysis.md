@@ -1,84 +1,89 @@
-# F-03 工作流分析与适合性判定
+# F-03 Workflow Analysis and Suitability Assessment
 
-> 状态：草案 · 依赖：F-01 F-02 · 里程碑：v1
+> Status: Draft · Depends on: F-01 F-02 · Milestone: v1
 
-## 1. 问题
+## 1. Problem
 
-两件事同时发生：
+Two things happen at the same time:
 
-1. 用户很难自己把流程拆成合理的 Agent 分工，拆错之后成本极高
-2. 大量任务根本不适合多 Agent，硬拆只会把协调开销叠加到延迟和费用上
+1. Users struggle to split a process into a sound agent division, and a wrong split is expensive
+2. Many tasks do not suit multiple agents at all. Forcing a split adds coordination cost to latency and spend
 
-框架必须在动手之前给出判断，并且这个判断要能被人质疑和复核。
+The framework must give a verdict before any work starts. A user must be able to
+challenge and re-check that verdict.
 
-## 2. 目标
+## 2. Goals
 
-- 从结构化流程描述中确定性地提取 Agent 边界候选
-- 输出三档结论：推荐多 Agent / 单 Agent 足够 / 不适合自动化
-- 每个结论带证据，能回指到具体步骤
-- 结论被推翻时，给出最小可行切分
+- Extract agent boundary candidates deterministically from a structured process description
+- Produce one of three verdicts: multi-agent recommended, single agent is enough, or not suitable for automation
+- Attach evidence to each verdict, traceable to a specific step
+- When a verdict is overturned, offer a minimal viable split
 
-## 3. 非目标
+## 3. Non-goals
 
-- 不承诺全自动判断正确；打错分比不给分更糟，必须可解释
-- 不分析代码库结构（那是别的问题）
-- 不替代人对流程的审查
+- No promise that the verdict is always right. A wrong score is worse than no score, so the verdict must be explainable.
+- Not an analysis of code structure (that is a different problem)
+- No replacement for human review of the process
 
-## 4. 设计
+## 4. Design
 
-### 4.1 输入
+### 4.1 Input
 
-唯一输入是 F-02 定义的 `intake.yaml`。分析器不读自然语言描述，也不做字段猜测：
-缺字段就报缺字段，让用户回去补。
+The only input is the `intake.yaml` defined by F-02. The analyzer does not read
+natural language and does not guess fields. A missing field is reported as a
+missing field, and the user goes back to fill it in.
 
-intake 有三种细化级别，本 feature 要求至少 `analyzable`。低于该级别直接拒绝运行，
-不做降级推断——缺验收标准时强行打分，得到的结论比没有结论更危险。
+Intake has three refinement levels. This feature requires at least `analyzable`.
+Below that level the analyzer refuses to run and does not infer. A forced score
+without acceptance criteria is more dangerous than no score.
 
-### 4.2 边界提取（确定性规则）
+### 4.2 Boundary extraction (deterministic rules)
 
-| 规则 | 判定 | 依据 |
+| Rule | Condition | Rationale |
 |---|---|---|
-| R1 | 相邻步骤产物 schema 不同 | 交付物契约变化处天然是边界 |
-| R2 | 权限域不同 | 权限不可跨 Agent 继承，必须切 |
-| R3 | 工具集 / MCP 不重叠 | 上下文与授权面都不同 |
-| R4 | 存在 no-dependency 分支 | 可并行，多 Agent 才有收益 |
-| R5 | 累计 context_cost 超单窗口预算的 70% | 必须拆分 |
-| R6 | `human_check: true` | 人工点即边界，也是不可自动化点 |
-| R7 | `verify` 为空 | 不能作为可判定节点，需补校验或保留给人 |
+| R1 | Adjacent steps have different artifact schemas | A change in artifact contract is a natural boundary |
+| R2 | Permission domains differ | Permissions cannot pass across agents, so the work must split |
+| R3 | Tool sets or MCP servers do not overlap | Context and authorization surface differ |
+| R4 | A no-dependency branch exists | Parallel work is the only source of gain |
+| R5 | Accumulated `context_cost` exceeds 70% of one window budget | The work must split |
+| R6 | `human_check: true` | A human point is a boundary, and cannot be automated |
+| R7 | `verify` is empty | The step cannot be a decidable node. Add a check or keep it human. |
 
-规则只产生**候选边界**，不直接生成角色。合并相邻候选是 F-04 的职责。
+The rules produce **candidate boundaries** only. They do not create roles.
+Merging adjacent candidates is the job of F-04.
 
-### 4.3 适合性打分
+### 4.3 Suitability scoring
 
-六个维度，各 0–2 分：
+Six dimensions, each scored 0 to 2:
 
-| 维度 | 0 | 1 | 2 |
+| Dimension | 0 | 1 | 2 |
 |---|---|---|---|
-| D1 可分解性 | 无清晰产物边 | 部分步骤有产物 | 每步都有可验收产物 |
-| D2 并行度 | 总工作量/关键路径 < 1.3 | 1.3–2.0 | > 2.0 |
-| D3 能力互补 | 同工具同权限 | 部分不同 | 权限域与工具集明显不同 |
-| D4 交接成本 | 需传整段上下文 | 结构化摘要 | 文件 + 指针 |
-| D5 验收确定性 | 无机器验收 | 部分有 validator | 每步有 validator |
-| D6 规模 | 单步可完成 | 3–5 步 | > 5 步且单窗口放不下 |
+| D1 Decomposability | No clear artifact edges | Some steps produce artifacts | Every step produces an artifact with acceptance criteria |
+| D2 Parallelism | Total work / critical path < 1.3 | 1.3 to 2.0 | > 2.0 |
+| D3 Capability complementarity | Same tools and permissions | Partly different | Permission domains and tool sets differ clearly |
+| D4 Handoff cost | Must pass the whole context | Structured summary | File plus pointer |
+| D5 Acceptance determinism | No machine check | Some steps have a validator | Every step has a validator |
+| D6 Scale | One step is enough | 3 to 5 steps | More than 5 steps, and one window does not hold them |
 
-加权：
+Weighted score:
 
 ```
-score = 1.5*D1 + 1.2*D2 + 1.0*D3 + 1.0*D4 + 1.5*D5 + 0.8*D6   # 满分 14.0
+score = 1.5*D1 + 1.2*D2 + 1.0*D3 + 1.0*D4 + 1.5*D5 + 0.8*D6   # maximum 14.0
 ```
 
-| 区间 | 结论 |
+| Range | Verdict |
 |---|---|
-| ≥ 9.5 | 推荐多 Agent |
-| 6.0–9.5 | 可拆，但需给最小切分与收益估算 |
-| < 6.0 | 单 Agent 足够 |
+| ≥ 9.5 | Multi-agent recommended |
+| 6.0 to 9.5 | A split is possible, but give the minimal split and the expected gain |
+| < 6.0 | A single agent is enough |
 
-硬否决（覆盖分数）：
-- `D5 = 0` 且 `D1 < 2` → 不适合自动化，先补验收标准
-- `D2 = 0` 且 `D3 = 0` → 单 Agent 即可，拆分只增加协调成本
-- 存在 `human_check` 但无对应阻断机制 → 先解决人工介入，再谈编排
+Hard vetoes, which override the score:
 
-### 4.4 输出
+- `D5 = 0` and `D1 < 2` → not suitable for automation. Add acceptance criteria first.
+- `D2 = 0` and `D3 = 0` → a single agent is enough. A split only adds coordination cost.
+- A `human_check` exists but no blocking mechanism exists → solve human intervention before orchestration.
+
+### 4.4 Output
 
 ```json
 {
@@ -89,41 +94,42 @@ score = 1.5*D1 + 1.2*D2 + 1.0*D3 + 1.0*D4 + 1.5*D5 + 0.8*D6   # 满分 14.0
     {"after": "s1", "rules": ["R1", "R2"], "evidence": ["schema: rows→confirmed", "fs:read → none"]}
   ],
   "minimal_split": [
-    {"agents": ["extractor", "auditor"], "note": "两段之间只有一次文件交接"}
+    {"agents": ["extractor", "auditor"], "note": "only one file handoff between the two segments"}
   ],
   "blockers": [
-    {"step": "s2", "issue": "no_validator", "advice": "补 schema 校验或保留人工核对"}
+    {"step": "s2", "issue": "no_validator", "advice": "add a schema check or keep a human review"}
   ],
   "antipattern_hits": ["strong_sequential_dependency"]
 }
 ```
 
-`--explain-score` 逐维度打印证据，用户可据具体规则反驳。
+`--explain-score` prints evidence for each dimension, so a user can challenge a
+specific rule.
 
-### 4.5 流程审查（并列输出）
+### 4.5 Process review (reported in parallel)
 
-打分之外，独立报告三类问题：
+Beyond the score, report three classes of problem:
 
-- **冗余步骤**：产物被后续步骤完全覆盖
-- **缺验收**：没有 validator 的步骤清单及其占比
-- **该由人做**：判断标准模糊、后果不可逆、需要外部协商的步骤
+- **Redundant steps**: the artifact is fully covered by a later step
+- **Missing acceptance**: the list of steps without a validator, and their share of the total
+- **Work for a human**: steps with vague criteria, irreversible consequences, or a need for external negotiation
 
-## 5. 失败模式
+## 5. Failure modes
 
-- **假阳性**：推荐了多 Agent，实际单 Agent 更快。靠评测集校准权重，权重进版本号
-- **假阴性**：判成单 Agent，实际任务超窗口。D6 权重过低会导致，需用真实长任务回归
-- **intake 造假**：用户填 `verify` 时随手写个不存在的校验器。F-06 的可执行性检查兜底
-- **权重黑箱**：用户不服但无法反驳。所有维度必须给证据，分数可复算
+- **False positive**: multi-agent is recommended, but one agent is faster. Calibrate the weights on an evaluation set, and put the weight version in the output.
+- **False negative**: the verdict says one agent, but the task exceeds the window. A low D6 weight causes this. Use real long tasks for regression.
+- **Fake intake**: a user writes the name of a validator that does not exist. The executability check in F-06 catches it.
+- **Black-box weights**: a user disagrees but cannot argue. Every dimension needs evidence, and the score must be recomputable.
 
-## 6. 验收标准
+## 6. Acceptance criteria
 
-- [ ] 20 个标注样本上，三档结论与人工判断一致率 ≥ 80%
-- [ ] 每个结论都能输出完整证据链，无空字段
-- [ ] 硬否决规则有独立单测，覆盖全部组合
-- [ ] 打分函数纯函数、无 I/O，可单元测试
+- [ ] On 20 labeled samples, the three-way verdict agrees with human judgment at 80% or better
+- [ ] Every verdict prints a complete evidence chain, with no empty fields
+- [ ] The hard veto rules have unit tests that cover every combination
+- [ ] The scoring function is pure, has no I/O, and is unit-testable
 
-## 7. 开放问题
+## 7. Open questions
 
-- 并行度需要工作量估算，用户填不准时是否用步骤数 × context_cost 代替
-- 是否需要「流程质量分」作为独立输出，避免和适合性混为一谈
-- 评测集从哪里来：内部真实任务 + 公开 benchmark，前期以内部为主
+- Parallelism needs a workload estimate. When users estimate badly, should we use step count times `context_cost` instead?
+- Whether to report a separate "process quality score", so it does not get mixed up with suitability
+- Where the evaluation set comes from: internal real tasks plus public benchmarks, with internal tasks first

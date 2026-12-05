@@ -1,36 +1,38 @@
-# F-09 共享记忆
+# F-09 Shared Memory
 
-> 状态：草案 · 依赖：F-01 F-06 · 里程碑：v2
+> Status: Draft · Depends on: F-01 F-06 · Milestone: v2
 
-## 1. 问题
+## 1. Problem
 
-多 Agent 协作需要共享上下文，但记忆是最容易变成污染源的地方：谁写的、基于哪份
-交付物、什么时候写的、被谁覆盖，只要缺一项，后续检索就会把错误的结论当成事实。
+Multi-agent work needs shared context, and memory is the easiest place to create
+pollution. Who wrote an entry, which artifact it came from, when it was written,
+and who replaced it. If any of these is missing, later retrieval treats a wrong
+conclusion as a fact.
 
-## 2. 目标
+## 2. Goals
 
-- 三层作用域，读写权限清晰
-- 每条记忆带作者与来源，可追溯
-- 写入追加，不原地覆盖
-- 检索结果标注来源，避免无出处断言进上下文
+- Three scopes with clear read and write permissions
+- Every entry carries an author and a source, so it is traceable
+- Writes append. Nothing is overwritten in place.
+- Retrieval results carry their source, so unsourced claims do not enter the context
 
-## 3. 非目标
+## 3. Non-goals
 
-- 不做通用向量数据库
-- 不把记忆当作交付物，不参与 gate
-- 不做跨用户的记忆共享
+- Not a general vector database
+- Memory is not an artifact and does not take part in a gate
+- No memory sharing across users
 
-## 4. 设计
+## 4. Design
 
-### 4.1 三层作用域
+### 4.1 Three scopes
 
-| 层 | 作用域 | 生命周期 | 写权限 |
+| Layer | Scope | Lifetime | Write permission |
 |---|---|---|---|
-| run | 单次执行 | 随 run 归档 | 该 run 内所有节点 |
-| team | 项目 | 跨 run | 声明的 agent |
-| user | 个人 | 跨项目 | 显式授权的 agent |
+| run | One execution | Archived with the run | Every node in that run |
+| team | Project | Across runs | Declared agents |
+| user | Person | Across projects | Agents with explicit authorization |
 
-Agent 在 spec 里声明：
+An agent declares this in the spec:
 
 ```yaml
 memory:
@@ -38,87 +40,90 @@ memory:
   write: [run, team]
 ```
 
-默认只读不写。写权限必须显式开启，这是防止记忆污染的第一道闸。
+Read is the default. Write must be enabled explicitly. This is the first gate
+against memory pollution.
 
-### 4.2 记录结构
+### 4.2 Record structure
 
 ```yaml
 id: mem_01J...
 scope: team
-content: 该客户的运费按重量阶梯计费，不按体积
+content: This customer pays freight by weight band, not by volume.
 author_agent: auditor
 run_id: 01J...
 source:
   artifacts: [sha256:abcd...]
   message_ref: node:extract#attempt1
-keywords: [客户A, 运费, 计费规则]
+keywords: [customer A, freight, billing rule]
 created_at: 2026-12-05T10:12:00+08:00
 supersedes: null
 ```
 
-`source` 是必填。没有来源的记忆只能写进 run 层，不能晋升到 team 或 user。
-这条规则直接对应跨 harness 协作里最容易丢的东西：谁说的、凭什么。
+`source` is required. An entry without a source can only be written to the run
+layer. It cannot be promoted to team or user. This rule targets the thing that
+cross-harness work loses most easily: who said it, and on what basis.
 
-### 4.3 写入与合并
+### 4.3 Writes and merging
 
-- 写入 append-only，产生新记录
-- 后台合并任务把碎片整理成汇总条目，汇总条目必须保留对被汇总记录的引用
-- 同 key 多写者：保留全部版本，检索时全部返回并标注冲突，不自动择一
-- 删除：软删除，保留墓碑，避免历史 run 的引用断链
+- Writes are append-only and create a new record
+- A background merge job condenses fragments into summaries. A summary must keep references to the records it merged.
+- Several writers for one key: keep every version. Retrieval returns all of them and marks the conflict. Never pick one automatically.
+- Deletion is soft. Keep a tombstone, so old runs do not break their references.
 
-### 4.4 检索与注入
+### 4.4 Retrieval and injection
 
-检索：关键词 + 可选向量，按 scope 过滤，按时间与来源质量排序。
+Retrieval uses keywords plus optional vectors, filters by scope, and sorts by time
+and source quality.
 
-注入格式（进 Agent 上下文时）：
+Injection format, when the entry enters an agent context:
 
 ```
-[team] 该客户的运费按重量阶梯计费，不按体积
+[team] This customer pays freight by weight band, not by volume.
   source: auditor @ run 01J... (2026-12-05)
 ```
 
-强制标注作者与时间。没有标注的记忆不注入，这是防止「模型把自己的推测
-当成既定事实」的最小成本手段。
+The author and time are mandatory. An entry without them is not injected. This is
+the cheapest defense against a model treating its own guess as an established
+fact.
 
-注入预算：默认每节点 2KB，超出按排序截断并记录 `memory.truncated` 事件。
+Injection budget: 2KB per node by default. Above that, truncate in sort order and
+record a `memory.truncated` event.
 
-### 4.5 与交付物的关系
+### 4.5 Relationship to artifacts
 
-记忆引用 artifact 的 sha256，因此：
+Memory references the artifact `sha256`, so:
 
-- 交付物被重跑产生新版本时，旧记忆仍指向旧哈希，历史可解释
-- 需要判断「这条记忆是否仍然成立」时，可以查它引用的交付物是否被替换
+- When a rerun produces a new artifact version, old memory still points to the old hash, and the history stays explainable
+- To ask whether a memory entry still holds, check whether the artifact it references has been replaced
 
-记忆本身不参与 gate，也不进入 F-06 的校验链路。它的作用是降低重复探索，
-不是保证正确性。
+Memory does not take part in a gate, and it does not enter the F-06 validation
+chain. Its job is to reduce repeated exploration, not to guarantee correctness.
 
-### 4.6 隔离
+### 4.6 Isolation
 
-- run 层记忆在 run 结束后只读
-- team 层按项目根目录识别，跨项目不可见
-- user 层需要显式授权，默认不读
-- 不支持跨用户共享，v1 不设例外
+- Run-layer memory becomes read-only when the run ends
+- The team layer is identified by the project root and is invisible across projects
+- The user layer needs explicit authorization and is not read by default
+- No cross-user sharing. v1 has no exception.
 
-## 5. 失败模式
+## 5. Failure modes
 
-- **记忆污染**：Agent 把错误结论写入 team 层，后续所有 run 继承。对策是写权限默认关闭 +
-  来源必填 + 冲突不自动合并
-- **上下文膨胀**：检索返回过多，挤掉任务本身。注入预算 + 截断事件
-- **陈旧事实**：客户规则变了但记忆没变。用 TTL 与「最后验证时间」字段，
-  超期记忆降权并标注
-- **溯源断裂**：artifact 被清理但记忆还在。删除 artifact 时保留元数据墓碑
-- **隐私泄漏**：把凭据或个人数据写进记忆。写入前做敏感信息扫描
+- **Memory pollution**: an agent writes a wrong conclusion into the team layer, and every later run inherits it. The response is write permission off by default, a required source, and no automatic conflict merge.
+- **Context bloat**: retrieval returns too much and pushes out the task. Use the injection budget and the truncation event.
+- **Stale facts**: the customer rule changed and the memory did not. Use a TTL and a "last verified" field. Down-rank and mark expired entries.
+- **Broken provenance**: an artifact is deleted and the memory remains. Keep a metadata tombstone when an artifact is deleted.
+- **Privacy leak**: credentials or personal data get written into memory. Scan for sensitive content before the write.
 
-## 6. 验收标准
+## 6. Acceptance criteria
 
-- [ ] 无 `source` 的记录无法写入 team/user 层
-- [ ] 每条注入的记忆在上下文中带作者与时间
-- [ ] 同 key 多版本全部可检索，冲突有明确标记
-- [ ] 删除 artifact 后历史记忆的引用仍可解析（墓碑）
-- [ ] 注入超预算时产生事件且不超限
+- [ ] A record without `source` cannot be written to the team or user layer
+- [ ] Every injected entry carries an author and a time in the context
+- [ ] All versions of one key are retrievable, and conflicts are marked
+- [ ] After an artifact is deleted, old memory references still resolve (tombstone)
+- [ ] An over-budget injection writes an event and stays within the limit
 
-## 7. 开放问题
+## 7. Open questions
 
-- TTL 默认值与「最后验证时间」的更新方式（人工确认还是自动复跑）
-- 是否需要记忆的引用计数，用于清理无用的 team 条目
-- 向量检索是内置还是接外部，v2 先用关键词是否足够
+- The default TTL, and how "last verified" is refreshed (manual confirmation or automatic rerun)
+- Whether memory needs reference counts for cleaning up unused team entries
+- Whether vector retrieval is built in or external. Are keywords enough for v2?

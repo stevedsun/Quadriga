@@ -1,28 +1,29 @@
-# F-01 声明式 Spec 与 CLI
+# F-01 Declarative Spec and CLI
 
-> 状态：草案 · 依赖：无 · 里程碑：v0
+> Status: Draft · Depends on: none · Milestone: v0
 
-## 1. 问题
+## 1. Problem
 
-用户手里是流程，框架需要的是图。中间这层表示必须同时满足：可版本化、可 diff、
-可静态校验、能被模型生成、也能被手工修改。
+The user has a process. The framework needs a graph. The layer between them must
+be versionable, diffable, statically validatable, generatable by a model, and
+editable by hand.
 
-## 2. 目标
+## 2. Goals
 
-- 一个 YAML 文件描述完整编排：输入、Agent、依赖图、交付物、预算、策略
-- 三级校验，错误定位到文件行号与字段路径
-- CLI 覆盖从生成到复盘的完整闭环
-- spec 是一等公民：有 apiVersion，可迁移，可 diff
+- One YAML file describes the whole orchestration: inputs, agents, dependency graph, artifacts, budget, policy
+- Three validation levels, with errors located to a file line and a field path
+- The CLI covers the full loop from generation to review
+- The spec is first class: it has an apiVersion, it migrates, it diffs
 
-## 3. 非目标
+## 3. Non-goals
 
-- 不做可视化编辑器（v3 的 UI 是 spec 的视图，不是另一种真相来源）
-- 不做模板市场
-- 不内嵌模板字符串与条件分支语言（保持数据，不变成编程语言）
+- No visual editor (the v3 UI is a view of the spec, not another source of truth)
+- No template marketplace
+- No embedded template strings or conditional language (keep it data, not a programming language)
 
-## 4. 设计
+## 4. Design
 
-### 4.1 顶层结构
+### 4.1 Top-level structure
 
 ```yaml
 apiVersion: quadriga/v1
@@ -31,25 +32,26 @@ metadata:
   name: price-audit
   labels: {team: finance}
 
-inputs: []      # 外部输入声明
-agents: []      # 可组合单元与配置
-graph: []       # 节点与依赖
-budget: {}      # 全局预算
-policies: {}    # 权限、网络、审批
+inputs: []      # external input declarations
+agents: []      # composable units and configuration
+graph: []       # nodes and dependencies
+budget: {}      # global budget
+policies: {}    # permissions, network, approvals
 ```
 
-### 4.2 引用语法
+### 4.2 Reference syntax
 
-| 形式 | 含义 |
+| Form | Meaning |
 |---|---|
-| `$inputs.sheet` | 外部输入 |
-| `$nodes.extract.out.rows` | 上游节点交付物 |
-| `$env.FOO` | 环境变量（需在 policies 白名单内）|
+| `$inputs.sheet` | External input |
+| `$nodes.extract.out.rows` | Upstream node artifact |
+| `$env.FOO` | Environment variable (must be in the policies allowlist) |
 
-引用只能指向已完成节点，且必须存在数据依赖边。校验器同时检查
-「引用了但没连边」和「连边了但没引用」两种不一致。
+A reference can point only to a completed node, and the data dependency edge must
+exist. The validator reports two inconsistencies: "referenced but not connected"
+and "connected but not referenced".
 
-### 4.3 节点
+### 4.3 Node
 
 ```yaml
 - id: check
@@ -66,67 +68,70 @@ policies: {}    # 权限、网络、审批
   timeout: 20m
 ```
 
-约束：
-- `id` 全局唯一，`[a-z][a-z0-9-]{0,63}`
-- `needs` 必须构成有向无环图
-- `out` 至少一项 `required: true`，否则该节点无法被判定完成
-- 路径必须是相对于 run 目录的相对路径，禁止 `..` 与绝对路径
+Constraints:
 
-### 4.4 三级校验
+- `id` is globally unique and matches `[a-z][a-z0-9-]{0,63}`
+- `needs` must form a directed acyclic graph
+- `out` has at least one `required: true`. Without it, the node cannot be judged complete.
+- Paths are relative to the run directory. `..` and absolute paths are forbidden.
 
-| 级别 | 检查内容 | 触发时机 | 失败后果 |
+### 4.4 Three validation levels
+
+| Level | Checks | When it runs | Effect of failure |
 |---|---|---|---|
-| L1 语法 | JSON Schema、必填、枚举、正则 | `validate` / `run` 前 | 拒绝加载 |
-| L2 语义 | 引用可解析、DAG 无环、预算非负、id 唯一、路径合法 | `validate` / `run` 前 | 拒绝加载 |
-| L3 准入 | 适配器能力、环境可用性、凭据存在、沙箱资源 | 调度前，逐节点 | 该节点不启动 |
+| L1 syntax | JSON Schema, required fields, enums, patterns | Before `validate` / `run` | Refuse to load |
+| L2 semantics | References resolve, DAG is acyclic, budget is non-negative, ids are unique, paths are legal | Before `validate` / `run` | Refuse to load |
+| L3 admission | Adapter capabilities, environment availability, credentials exist, sandbox resources | Before scheduling, per node | The node does not start |
 
-L1/L2 是纯函数，可在 CI 里跑。L3 依赖运行时环境，只在实际调度前判定。
+L1 and L2 are pure functions and can run in CI. L3 depends on the runtime
+environment and runs only before actual scheduling.
 
 ### 4.5 CLI
 
-二进制名 `quad`。
+The binary is `quad`.
 
-| 命令 | 作用 |
+| Command | Purpose |
 |---|---|
-| `quad init` | 生成最小 spec 与目录骨架 |
-| `quad validate [--strict]` | L1+L2 校验，输出结构化错误 |
-| `quad analyze` | 适合性判定（F-03）|
-| `quad plan` | 从流程合成 spec（F-04）|
-| `quad explain` | 静态分析：图结构、关键路径、预算可行性 |
-| `quad run` | 调度执行（F-05）|
-| `quad status` | 当前 run 的节点状态表 |
-| `quad logs --node` | 节点事件与输出 |
-| `quad verify` | 重新跑校验，输出覆盖率（F-06）|
-| `quad memory` / `quad skill` | 能力与记忆管理（F-08/F-09）|
+| `quad init` | Generate a minimal spec and directory skeleton |
+| `quad validate [--strict]` | L1 and L2 checks with structured errors |
+| `quad analyze` | Suitability assessment (F-03) |
+| `quad plan` | Synthesize a spec from a process (F-04) |
+| `quad explain` | Static analysis: graph shape, critical path, budget feasibility |
+| `quad run` | Schedule and execute (F-05) |
+| `quad status` | Node status table for the current run |
+| `quad logs --node` | Node events and output |
+| `quad verify` | Re-run validation and report coverage (F-06) |
+| `quad memory` / `quad skill` | Capability and memory management (F-08 and F-09) |
 
-全局参数：`--file`、`--run-dir`、`--json`（机器可读输出）、`--no-color`。
+Global flags: `--file`, `--run-dir`, `--json` (machine-readable output), and
+`--no-color`.
 
-### 4.6 退出码
+### 4.6 Exit codes
 
-| 码 | 含义 |
+| Code | Meaning |
 |---|---|
-| 0 | 成功 |
-| 1 | spec 非法（L1/L2）|
-| 2 | 准入失败（L3）|
-| 3 | run 失败（有节点 failed）|
-| 4 | 预算超限 |
-| 5 | 校验未通过（gate 失败）|
+| 0 | Success |
+| 1 | The spec is invalid (L1 or L2) |
+| 2 | Admission failed (L3) |
+| 3 | The run failed (a node failed) |
+| 4 | The budget is exceeded |
+| 5 | Validation did not pass (a gate failed) |
 
-## 5. 失败模式
+## 5. Failure modes
 
-- **spec 变成图灵完备的 DSL**：一旦加入条件分支与循环，静态分析失效。遇到诉求先问能否用图结构表达。
-- **引用歧义**：`$nodes.a.out.rows` 与 `$nodes.a.out.rows.meta` 混用导致类型漂移，靠 schema 卡住。
-- **版本升级破坏用户文件**：`apiVersion` 必须严格校验，`quad migrate` 做显式转换，不做隐式兼容。
-- **错误信息不可定位**：所有 L1/L2 错误必须带 `file:line:col` 与字段路径。
+- **The spec becomes a Turing-complete DSL**: conditional branches and loops break static analysis. When a request arrives, first ask whether the graph can express it.
+- **Ambiguous references**: mixing `$nodes.a.out.rows` and `$nodes.a.out.rows.meta` causes type drift. The schema stops it.
+- **Version upgrades break user files**: `apiVersion` must be validated strictly. `quad migrate` does explicit conversion. No implicit compatibility.
+- **Errors without a location**: every L1 and L2 error must carry `file:line:col` and the field path.
 
-## 6. 验收标准
+## 6. Acceptance criteria
 
-- [ ] 20 个反例 spec 全部被拒，错误定位准确到行
-- [ ] `quad validate --json` 输出稳定，可供 CI 消费
-- [ ] 一个 spec 在 macOS / Linux / WSL 上校验结果一致
-- [ ] spec 变更可用 `git diff` 阅读，无生成物污染
+- [ ] All 20 counterexample specs are rejected, with the error located to the line
+- [ ] `quad validate --json` output is stable and usable by CI
+- [ ] One spec validates identically on macOS, Linux, and WSL
+- [ ] A spec change reads well in `git diff`, with no generated noise
 
-## 7. 开放问题
+## 7. Open questions
 
-- 是否支持多文件 spec（`graph` 按节点拆文件），避免大图难维护
-- `out.path` 用相对路径还是逻辑名 + 存储后端解析，影响可迁移性
+- Whether to support multi-file specs (`graph` split by node) to keep large graphs manageable
+- Whether `out.path` uses a relative path or a logical name plus storage backend resolution. This affects portability.

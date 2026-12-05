@@ -1,132 +1,137 @@
-# F-04 Harness 规划
+# F-04 Harness Planning
 
-> 状态：草案 · 依赖：F-01 F-02 F-03 · 里程碑：v1
+> Status: Draft · Depends on: F-01 F-02 F-03 · Milestone: v1
 
-## 1. 问题
+## 1. Problem
 
-从流程到 spec 之间有一次跨越：流程是人的语言，spec 是机器可执行的图。
-纯模型生成会编造权限、漏掉依赖、把不该合并的边界合并；纯规则生成又写不出
-像样的职责描述和工具建议。
+There is a gap between a process and a spec. The process uses human language.
+The spec is a machine-executable graph. Pure model generation invents
+permissions, misses dependencies, and merges boundaries that must stay apart.
+Pure rule generation writes weak responsibility text and weak tool suggestions.
 
-## 2. 目标
+## 2. Goals
 
-- 确定性骨架 + 模型补全的两段式生成
-- 每条建议带理由，可回指源步骤
-- 生成结果必须通过 F-01 校验与一组确定性复核
-- 用户可覆盖任意部分，覆盖优先于建议
+- Two-stage generation: a deterministic skeleton, then model completion
+- Every suggestion carries a reason and points back to a source step
+- The result must pass F-01 validation and a set of deterministic re-checks
+- The user can override any part. An override beats a suggestion.
 
-## 3. 非目标
+## 3. Non-goals
 
-- 不承诺一次生成即可用；plan 的产出是可编辑起点
-- 不自动修改用户的 intake
-- 不替用户决定预算与供应商
+- No promise that one generation is usable. The plan output is an editable starting point.
+- No automatic change to the user's intake
+- No decision about budget or vendors on the user's behalf
 
-## 4. 设计
+## 4. Design
 
-### 4.1 两段式
+### 4.1 Two stages
 
 ```
-F-02 intake + F-03 分析报告
+F-02 intake + F-03 analysis report
         │
-        ├─ ① 确定性骨架（纯函数）
-        │     边界 → 节点
-        │     步骤依赖 → 边
+        ├─ ① deterministic skeleton (pure function)
+        │     boundaries → nodes
+        │     step dependencies → edges
         │     verify → out.validator
         │     permissions → policies
         │
-        └─ ② 模型补全（受约束生成）
-              节点命名、职责描述
-              工具/skill 建议
-              合并建议（只能合并弱边界）
-              预算草案
+        └─ ② model completion (constrained generation)
+              node naming, responsibility text
+              tool and skill suggestions
+              merge suggestions (weak boundaries only)
+              budget draft
         │
         ▼
-   确定性复核 → spec + rationale
+   deterministic re-check → spec + rationale
 ```
 
-**① 骨架部分不调用模型。**边界来自 F-03 的规则输出，依赖来自 intake 的 `in`/`out`，
-校验器直接映射。这部分结果可复现、可测试。
+**Stage ① does not call a model.** Boundaries come from the F-03 rule output.
+Dependencies come from intake `in` and `out`. Validators map directly. This part
+is reproducible and testable.
 
-**② 模型只填结构槽位。**输入是骨架 + 约束清单，输出是受限 JSON，不允许新增节点、
-新增权限、改动图结构。
+**Stage ② fills structural slots only.** The input is the skeleton plus a list of
+constraints. The output is constrained JSON. The model may not add nodes, add
+permissions, or change the graph.
 
-### 4.2 模型补全的硬约束
+### 4.2 Hard constraints on model completion
 
-| 约束 | 违反时 |
+| Constraint | On violation |
 |---|---|
-| 不得引入 intake 中不存在的权限 | 拒绝并回退到骨架 |
-| 不得合并 R2（权限域）与 R6（人工点）边界 | 拒绝该条建议 |
-| 不得新增 `out` 中没有 schema 的必填交付物 | 降级为可选 |
-| 建议的 skill/tool 必须出现在能力注册表中 | 标记为未解析，不写入 spec |
-| 预算不得低于骨架估算的下界 | 抬到下限 |
+| Must not introduce a permission absent from the intake | Reject and fall back to the skeleton |
+| Must not merge R2 (permission domain) or R6 (human point) boundaries | Reject that suggestion |
+| Must not add a required artifact with no schema in `out` | Downgrade it to optional |
+| A suggested skill or tool must exist in the capability registry | Mark it unresolved and keep it out of the spec |
+| Budget must not fall below the skeleton estimate's lower bound | Raise it to the bound |
 
-拒绝发生时记录 `plan.rejected` 事件，用户可看到模型想做什么以及为什么被拦。
+A rejection records a `plan.rejected` event. The user can see what the model tried
+to do and why the layer stopped it.
 
-### 4.3 理由挂载
+### 4.3 Attaching rationale
 
-每个生成的字段可带 `because`：
+Each generated field can carry `because`:
 
 ```yaml
 agents:
   - name: extractor
-    responsibilities: 从源数据抽取结构化行
-    because: [s1, s2]          # 源步骤 id
+    responsibilities: Extract structured rows from the source data
+    because: [s1, s2]          # source step ids
     skills: [team/excel-parse]
     because: [s1]
 ```
 
-理由不参与执行，只用于 review 与后续重规划。渲染成表格时按源步骤分组，
-用户一次就能核对「这步为什么变成了这个 Agent」。
+The rationale does not affect execution. It supports review and later
+re-planning. When rendered as a table, group it by source step. The user can then
+check in one pass why a step became this agent.
 
-### 4.4 用户覆盖
+### 4.4 User overrides
 
 ```yaml
 overrides:
   agents:
     extractor:
-      backend: codex            # 覆盖默认 backend
+      backend: codex            # override the default backend
       skills: {mode: replace, list: [team/excel-parse-v2]}
   graph:
-    - op: merge                 # 显式合并两个节点
+    - op: merge                 # merge two nodes explicitly
       nodes: [extract, normalize]
     - op: drop
       node: summarize
 ```
 
-规则：覆盖永远胜出，覆盖与建议冲突时输出一条 `override_conflict` 警告，
-不静默采纳。合并操作会重新跑 F-01 校验与 F-03 的硬否决检查，
-用户强行合并 R2 边界时需要 `--force` 并记入审计。
+Rules: an override always wins. When an override conflicts with a suggestion, the
+tool prints an `override_conflict` warning. It does not accept the override
+silently. A merge re-runs F-01 validation and the F-03 hard vetoes. A user who
+forces a merge across an R2 boundary needs `--force`, and the merge goes into the
+audit log.
 
-### 4.5 输出
+### 4.5 Output
 
-一个目录，便于 diff 与评审：
+One directory, easy to diff and review:
 
 ```
 <out>/
-  workflow.yaml         # 最终 spec
-  rationale.md          # 人读：为什么这么拆
-  analysis.json         # F-03 原始输出
-  plan.json             # 机器读：骨架、建议、被拒建议
+  workflow.yaml         # final spec
+  rationale.md          # for humans: why the split looks this way
+  analysis.json         # raw F-03 output
+  plan.json             # for machines: skeleton, suggestions, rejected suggestions
 ```
 
-## 5. 失败模式
+## 5. Failure modes
 
-- **模型把流程错误固化**：intake 本身有冗余步骤，骨架会原样变成节点。对策是
-  `quad plan` 并行输出 F-03 的流程审查，把问题摆在前面
-- **过度合并**：模型倾向少节点以降低复杂度。合并只允许弱边界（R1/R3/R5），
-  强边界（R2/R6）在代码层拦住
-- **生成不可复现**：同一 intake 两次生成的命名不同。允许，但骨架必须逐字节一致
-- **预算低估**：模型对 token 估算普遍偏低。用骨架的下界兜底，并标注为估算
+- **The model cements a process error**: the intake itself has redundant steps, and the skeleton copies them into nodes. The response is that `quad plan` also prints the F-03 process review, so the problem shows up first.
+- **Over-merging**: the model prefers fewer nodes to reduce complexity. Merging accepts weak boundaries only (R1, R3, R5). Strong boundaries (R2, R6) are blocked in code.
+- **Non-reproducible generation**: two runs on the same intake name things differently. That is acceptable. The skeleton, however, must be byte-identical.
+- **Budget underestimate**: models systematically undercount tokens. The skeleton lower bound is the floor, and the output marks the number as an estimate.
 
-## 6. 验收标准
+## 6. Acceptance criteria
 
-- [ ] 相同 intake 的骨架输出字节级一致（模型部分不参与比对）
-- [ ] 权限越界建议 100% 被拒，有对应事件
-- [ ] 生成结果 100% 通过 `quad validate --strict`
-- [ ] 理由覆盖所有 Agent 与所有边的至少 90%
-- [ ] 用户覆盖后，冲突情况 100% 产生警告
+- [ ] The skeleton is byte-identical for the same intake (the model part is excluded from the comparison)
+- [ ] Every permission-violating suggestion is rejected, with a matching event
+- [ ] 100% of generated results pass `quad validate --strict`
+- [ ] Rationale covers at least 90% of agents and edges
+- [ ] After a user override, every conflict produces a warning
 
-## 7. 开放问题
+## 7. Open questions
 
-- 多次 plan 之间是否做 diff 并解释变化
-- 模型供应商是否可配置，还是绑定单一模型以保证生成风格稳定
+- Whether to diff successive plans and explain the change
+- Whether the model vendor is configurable, or fixed to one model for stable output style

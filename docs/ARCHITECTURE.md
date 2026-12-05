@@ -1,54 +1,57 @@
-# Quadriga 整体架构
+# Quadriga Architecture
 
-> 状态：草案 · 适用范围：全项目 · 关联：[features/](features/README.md)
+> Status: Draft · Scope: whole project · Related: [features/](features/README.md)
 
-本文只回答一个问题：**哪些代码必须由人把关，哪些可以交给 AI 长期迭代。**
-模块内部的实现细节归各自的设计文档，这里只定边界。
+This document answers one question: **which code must a human review, and which
+code can AI maintain over the long term.** Implementation details belong to the
+feature documents. This document defines boundaries only.
 
-## 1. 三条设计原则
+## 1. Three design principles
 
-**原则一：裁决权集中在核心。**
-任何能改变「这次交付算不算数」的判断，只有一个地方说了算。插件可以计算，
-不可以定罪。
+**Principle 1: verdict authority stays in the core.**
+Only one place decides whether a delivery counts. Plugins can compute. Plugins
+cannot decide.
 
-**原则二：核心不含业务名词。**
-核心代码里不出现 Excel、运价、报销、客户这些词。出现业务语义的地方，
-说明该拆成插件。这条可以用 CI 扫描，是架构漂移的早期报警器。
+**Principle 2: the core contains no business nouns.**
+Core code does not mention Excel, freight rates, expenses, or customers.
+Business meaning in the core means the code should be a plugin. CI can scan for
+this rule, so it works as an early alarm for architecture drift.
 
-**原则三：插件的失败必须降级，不能腐蚀。**
-缺一个适配器，准入阶段干净地拒绝；缺一个校验器，覆盖率下降并告警。
-任何一种插件故障都不能让 run 记录失真或让未验证的结果被当成已验证。
+**Principle 3: a plugin failure must degrade, not corrupt.**
+A missing adapter produces a clean rejection at admission. A missing validator
+lowers coverage and raises a warning. No plugin failure can distort the run
+record or make unverified results look verified.
 
-## 2. 分层
+## 2. Layers
 
 ```mermaid
 flowchart TB
-    subgraph IN["输入侧 · 插件"]
-        IMP[导入器<br/>Jira / GitHub / 表格]
-        TPL[Intake 模板包]
+    subgraph IN["Input side · plugins"]
+        IMP[Importers<br/>Jira / GitHub / spreadsheets]
+        TPL[Intake template packs]
     end
 
-    subgraph CORE["CORE · 契约与裁决"]
-        SPEC[Spec / Intake<br/>schema 与校验]
-        ANALYZE[分析与规划<br/>评分规则 · 确定性骨架]
-        SCHED[调度运行时<br/>准入 · 三轴状态 · 预算]
-        GATE[交付裁决<br/>契约 · 门禁 · 内容寻址]
-        EVENT[事件流与 run 记录]
-        POLICY[策略内核<br/>权限 · 只读 · 凭据]
-        REG[插件注册与能力协商]
+    subgraph CORE["CORE · contracts and verdicts"]
+        SPEC[Spec / Intake<br/>schema and validation]
+        ANALYZE[Analysis and planning<br/>scoring rules · deterministic skeleton]
+        SCHED[Scheduler runtime<br/>admission · three-axis state · budget]
+        GATE[Delivery verdict<br/>contracts · gates · content addressing]
+        EVENT[Event stream and run record]
+        POLICY[Policy kernel<br/>permissions · read-only · credentials]
+        REG[Plugin registry and capability negotiation]
     end
 
-    subgraph EXEC["执行侧 · 插件"]
-        AD[适配器<br/>Claude Code / Codex / ACP]
-        VAL[校验器<br/>schema / 测试 / diff]
-        ANA[领域分析规则包]
-        SBX[沙箱驱动<br/>bwrap / 容器]
+    subgraph EXEC["Execution side · plugins"]
+        AD[Adapters<br/>Claude Code / Codex / ACP]
+        VAL[Validators<br/>schema / tests / diff]
+        ANA[Domain analyzer rule packs]
+        SBX[Sandbox drivers<br/>bwrap / containers]
     end
 
-    subgraph OUT["输出侧 · 插件"]
-        REP[报告与通知]
-        UI[Web UI / 重放]
-        EXP[导出]
+    subgraph OUT["Output side · plugins"]
+        REP[Reports and notifications]
+        UI[Web UI / replay]
+        EXP[Export]
     end
 
     IMP --> SPEC
@@ -67,62 +70,71 @@ flowchart TB
     REG -.-> AD
 ```
 
-关键不在分层本身，在于**箭头方向是单向的**：插件单向依赖核心的契约，
-核心永远不 import 插件。这条用依赖检查强制。
+The important part is not the layering. The important part is that **the arrows
+point in one direction**: plugins depend on core contracts, and the core never
+imports a plugin. A dependency check enforces this rule.
 
-## 3. 核心模块
+## 3. Core modules
 
-核心的设计目标是**小、稳定、无聊**。每个模块附带一份契约测试，测试即规格。
+The core must stay **small, stable, and boring**. Each module has a contract
+test. The test is the specification.
 
-| 模块 | 职责 | 为什么必须在核心 |
+| Module | Responsibility | Why it must be in the core |
 |---|---|---|
-| Spec / Intake 校验 | 两种文档的 schema、引用检查、细化级别判定 | 定义了全局数据契约，改一次影响所有插件 |
-| 分析与规划骨架 | 适合性评分、硬否决、边界规则、确定性骨架 | 它产出的是结论，用户据此决定要不要上多 Agent |
-| 调度运行时 | 准入、任务图、三轴状态、预算、熔断 | 状态语义错了，所有上层结论都不可信 |
-| 交付裁决 | 交付物契约、门禁策略、内容寻址、交接检查 | 裁决权的唯一持有者 |
-| 事件流与 run 记录 | 类型化事件、manifest、重建校验 | 审计与复盘的唯一事实来源 |
-| 策略内核 | 权限求交、只读保护、凭据 broker、审计 | 安全边界不能由被约束方定义 |
-| 插件注册 | ABI 版本、能力声明、lockfile、能力协商 | 插件生态的入口，必须唯一 |
+| Spec / Intake validation | Schema, reference checks, refinement level for both documents | Defines the global data contract. One change affects every plugin. |
+| Analysis and planning skeleton | Suitability scoring, hard vetoes, boundary rules, deterministic skeleton | It produces the verdict that tells the user whether to use multiple agents |
+| Scheduler runtime | Admission, task graph, three-axis state, budget, circuit breaker | A wrong state model makes every higher-level conclusion unreliable |
+| Delivery verdict | Artifact contracts, gate policy, content addressing, handoff checks | The only holder of verdict authority |
+| Event stream and run record | Typed events, manifest, rebuild check | The only source of truth for audit and replay |
+| Policy kernel | Permission intersection, read-only protection, credential broker, audit | A security boundary cannot be defined by the constrained party |
+| Plugin registry | ABI version, capability declarations, lockfile, capability negotiation | The single entry point to the plugin ecosystem |
 
-一个刻意的取舍：**核心不做任何模型调用**。分析与规划里的模型部分在插件侧，
-核心只接收结构化结果并做确定性复核。这样核心可以用单元测试穷尽，
-不会因为模型升级而漂移。
+One deliberate trade-off: **the core makes no model calls.** The model parts of
+analysis and planning live in plugins. The core receives structured results and
+does a deterministic re-check. Unit tests can then cover the core fully, and the
+core does not drift when models change.
 
-## 4. 非核心模块
+## 4. Non-core modules
 
-四类插件，都是进程边界上的独立程序或脚本，语言不限。
+Four plugin types. Each one is a separate program or script behind a process
+boundary. The language is free.
 
-| 类型 | 例子 | 输出 |
+| Type | Examples | Output |
 |---|---|---|
-| `adapter` | Claude Code、Codex、HTTP 模型、ACP 实现 | 执行结果 + 交付物 |
-| `validator` | JSON schema、测试套件、快照 diff、文档结构 | 结构化 findings |
-| `analyzer` | 领域边界规则包、成本估算器 | 结构化信号 |
-| `surface` | Web UI、报告、通知、导入器 | 读写事件或输入 |
+| `adapter` | Claude Code, Codex, HTTP models, ACP implementations | Execution result + artifacts |
+| `validator` | JSON schema, test suites, snapshot diff, document structure | Structured findings |
+| `analyzer` | Domain boundary rule packs, cost estimators | Structured signals |
+| `surface` | Web UI, reports, notifications, importers | Read or write events and inputs |
 
-插件可以是 AI 直接生成并迭代的产物，因为它们的正确性可以被契约测试判定。
-判断标准只有一条：
+AI can generate and iterate plugins directly, because contract tests can judge
+their correctness. There is only one criterion:
 
-> **一个模块能不能交给 AI 维护，取决于它的正确性能否被测试穷尽，
-> 而不取决于它重不重要。**
+> **Whether AI can maintain a module depends on whether tests can exhaust its
+> correctness, not on how important the module is.**
 
-校验器很重要，但它的正确性可以测：给一批已知好/坏样本，看它是否正确分类；
-再加变异测试，看它能否抓到人为注入的缺陷。测得住，就可以交给 AI 改。
+Validators matter, but their correctness is testable. Give a validator a set of
+known good and bad samples, then check the classification. Add mutation tests,
+then check whether it catches injected defects. If the tests hold, AI can change
+the validator.
 
-## 5. 分界规则
+## 5. Boundary rules
 
-五条判据，按顺序判断，命中即归核心：
+Five criteria. Apply them in order. The first match sends the code to the core.
 
-1. **它能改变裁决吗？** 能 → 核心。校验器本身是插件，但「哪些校验器必须通过、
-   模型判官不能作为唯一门」这条策略在核心。
-2. **它的错误会让 run 记录失真吗？** 会 → 核心。
-3. **它定义了别人的契约吗？** 是 → 核心。
-4. **它是对外部世界的翻译吗？** 是（协议、格式、厂商 API）→ 插件。
-5. **它只是展示或输入吗？** 是 → 插件。
+1. **Can it change a verdict?** Yes → core. Validators are plugins, but the
+   policy that says which validators must pass, and that a model judge cannot be
+   the only gate, lives in the core.
+2. **Can its error distort the run record?** Yes → core.
+3. **Does it define a contract for others?** Yes → core.
+4. **Is it a translation to the outside world?** Yes (protocols, formats, vendor
+   APIs) → plugin.
+5. **Is it only presentation or input?** Yes → plugin.
 
-## 6. 插件 ABI
+## 6. Plugin ABI
 
-只定义四组接口，都走进程或 HTTP，不引入 Go 插件机制。
-每个插件带一个 `plugin.yaml` 声明类型、API 版本、能力与权限需求。
+The ABI defines four interfaces only. All of them use a process boundary or HTTP.
+The design does not use Go plugins. Each plugin ships a `plugin.yaml` that
+declares its type, API version, capabilities, and permission needs.
 
 ```yaml
 name: claude-code
@@ -132,82 +144,88 @@ capabilities: [stateful, file_access, cancellation, structured_output]
 entry: ./bin/adapter
 ```
 
-四组接口的宽度刻意压到最小：
+The four interfaces stay as narrow as possible:
 
-| 接口 | 输入 | 输出 |
+| Interface | Input | Output |
 |---|---|---|
-| adapter | 派发单（节点、输入路径、输出契约、限额） | 结果状态、交付物位置、用量 |
-| validator | 交付物路径 + manifest | `passed` + findings 列表 |
-| analyzer | intake + 上下文 | 信号列表（带证据指针） |
-| surface | 只读事件流 / 只写输入 | 无副作用或受控副作用 |
+| adapter | Dispatch order (node, input paths, output contract, limits) | Result state, artifact locations, usage |
+| validator | Artifact path + manifest | `passed` + findings list |
+| analyzer | intake + context | Signal list with evidence pointers |
+| surface | Read-only event stream / write-only input | No side effects, or controlled side effects |
 
-接口越窄，AI 生成和改写的成功率越高，这也是插件化的实际收益。
+A narrow interface raises the success rate of AI generation and rewriting. That
+is the practical benefit of the plugin design.
 
-## 7. 仓库结构
+## 7. Repository layout
 
 ```
 quadriga/
-├── cmd/quad/              # CLI 入口，薄壳
-├── core/                  # 核心，人与 AI 共同维护
-│   ├── spec/              # spec 与 intake 的 schema、校验
-│   ├── analyze/           # 评分、硬否决、边界规则
-│   ├── sched/             # 准入、调度、三轴状态、预算、熔断
-│   ├── gate/              # 交付裁决、内容寻址、交接检查
-│   ├── event/             # 事件、manifest、重建
-│   ├── policy/            # 权限、只读、凭据、审计
-│   └── plugin/            # ABI、注册、能力协商、lockfile
-├── plugins/               # 非核心，AI 维护
+├── cmd/quad/              # CLI entry point, thin shell
+├── core/                  # Core, maintained by humans and AI together
+│   ├── spec/              # spec and intake schema, validation
+│   ├── analyze/           # scoring, hard vetoes, boundary rules
+│   ├── sched/             # admission, scheduling, three-axis state, budget, breaker
+│   ├── gate/              # delivery verdict, content addressing, handoff checks
+│   ├── event/             # events, manifest, rebuild
+│   ├── policy/            # permissions, read-only, credentials, audit
+│   └── plugin/            # ABI, registry, capability negotiation, lockfile
+├── plugins/               # Non-core, maintained by AI
 │   ├── adapters/<name>/
 │   ├── validators/<name>/
 │   ├── analyzers/<name>/
 │   └── surfaces/<name>/
-├── sdk/                   # 插件 SDK 与协议文档
+├── sdk/                   # Plugin SDK and protocol documents
 └── docs/
 ```
 
-每个插件目录固定三件套：`plugin.yaml`、入口程序、契约测试。
-没有契约测试的插件不允许进 `plugins/`，这条比代码风格重要得多。
+Each plugin directory holds three fixed items: `plugin.yaml`, an entry program,
+and contract tests. A plugin without contract tests cannot enter `plugins/`.
+This rule matters more than code style.
 
-## 8. 治理方式
+## 8. Governance
 
-| | 核心 | 插件 |
+| | Core | Plugins |
 |---|---|---|
-| 谁能改 | AI 起草，人定稿 | AI 直接改，CI 把关 |
-| 变更门槛 | 设计文档 + contract test 通过 + 评审 | contract test 通过即可合并 |
-| 发布节奏 | 跟版本号，破坏性变更走 major | 独立版本，随时发 |
-| 失败影响 | 阻断全系统 | 单个能力不可用，其余继续 |
+| Who changes it | AI drafts, a human finalizes | AI changes directly, CI checks |
+| Change gate | Design doc + contract test + review | Contract test passes |
+| Release rhythm | Follows the version number, breaking changes go major | Independent version, released at any time |
+| Failure impact | Blocks the whole system | One capability is unavailable, the rest continues |
 
-对 AI 维护的插件设三道闸：
+AI-maintained plugins pass through three gates:
 
-1. **契约测试**：接口行为、错误处理、超时、崩溃恢复
-2. **lockfile 锁定**：每个插件的内容哈希进 `quadriga.lock`，一次 run 的依赖可复现
-3. **能力复核**：准入阶段比对插件声明的能力与实际探测结果，不一致即告警
+1. **Contract tests**: interface behavior, error handling, timeouts, crash recovery
+2. **Lockfile pinning**: each plugin's content hash goes into `quadriga.lock`, so a run's dependencies are reproducible
+3. **Capability re-check**: admission compares declared capabilities with probe results and warns on a mismatch
 
-高风险插件（校验器、沙箱驱动、凭据后端）额外要求一份 conformance 测试，
-覆盖「它本应拒绝的东西」。这类插件允许 AI 改，但改动要过这份测试。
+High-risk plugins (validators, sandbox drivers, credential backends) also need a
+conformance test. The test covers **what the plugin must reject**. AI may change
+these plugins, but every change must pass that test.
 
-## 9. 与 feature 的映射
+## 9. Mapping to features
 
-| Feature | 核心 | 插件 |
+| Feature | Core | Plugin |
 |---|---|---|
-| F-01 Spec/CLI | schema、校验、命令 | — |
-| F-02 Intake | schema、级别判定、digest | 模板包（数据） |
-| F-03 分析判定 | 评分规则、硬否决、裁决 | 领域规则包 |
-| F-04 规划 | 确定性骨架、约束复核 | 命名与建议（模型侧） |
-| F-05 运行时 | 状态、准入、预算、熔断、通道 | — |
-| F-06 确定性交付 | 契约、门禁策略、寻址、交接 | 校验器实现 |
-| F-07 适配器 | 生命周期、错误映射、能力协商 | 各家驱动 |
-| F-08 能力注册 | 注册表、解析顺序、lockfile | skill 包、MCP server |
-| F-09 共享记忆 | 溯源 schema、作用域、注入格式 | 存储后端、检索策略 |
-| F-10 可观测 | 事件 schema、manifest、重建 | 导出器、UI |
-| F-11 策略安全 | 权限求交、只读、凭据、审计 | 沙箱驱动、密钥后端 |
+| F-01 Spec/CLI | schema, validation, commands | — |
+| F-02 Intake | schema, level checks, digest | Template packs (data) |
+| F-03 Analysis | scoring rules, hard vetoes, verdict | Domain rule packs |
+| F-04 Planning | deterministic skeleton, constraint re-check | Naming and suggestions (model side) |
+| F-05 Runtime | state, admission, budget, breaker, channel | — |
+| F-06 Deterministic delivery | contracts, gate policy, addressing, handoff | Validator implementations |
+| F-07 Adapters | lifecycle, error mapping, capability negotiation | Vendor drivers |
+| F-08 Capability registry | registry, resolution order, lockfile | Skill packs, MCP servers |
+| F-09 Shared memory | provenance schema, scope, injection format | Storage backend, retrieval strategy |
+| F-10 Observability | event schema, manifest, rebuild | Exporters, UI |
+| F-11 Policy and safety | permission intersection, read-only, credentials, audit | Sandbox drivers, secret backends |
 
-## 10. 主要风险
+## 10. Main risks
 
-- **核心膨胀**：每次「先放核心再说」都会累积。用原则二的 CI 扫描兜底，
-  业务名词进核心即失败
-- **插件质量参差**：靠 lockfile 与契约测试控制下限，靠 conformance 测试控制高风险插件
-- **ABI 频繁变更**：`plugin-v1` 冻结后只增不改，废弃走两个版本的过渡期
-- **AI 改插件引入隐蔽行为**：限制插件只能通过 ABI 与外界交互，禁止直接写事件流与 run 目录
-- **校验器同质化**：所有校验器都由同一个模型生成，容易漏掉同类缺陷。
-  变异测试的样本应由人维护
+- **Core bloat**: every "put it in the core for now" adds up. The CI scan from
+  principle 2 is the backstop. A business noun in the core fails the build.
+- **Uneven plugin quality**: the lockfile and contract tests set the floor.
+  Conformance tests control the high-risk plugins.
+- **Frequent ABI changes**: freeze `plugin-v1`, then only add. Deprecation goes
+  through a two-version transition.
+- **Hidden behavior in AI-written plugins**: plugins interact only through the
+  ABI. They cannot write the event stream or the run directory directly.
+- **Homogeneous validators**: one model writes every validator, so it misses the
+  same class of defect. A human must maintain the mutation test samples.

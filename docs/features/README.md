@@ -1,61 +1,63 @@
-# Quadriga Feature 索引
+# Quadriga Feature Index
 
-Quadriga 是 Harness 的 Harness：把每个 `(model, harness)` 组合当成可组合单元，
-按交付物契约编排、校验、追溯。
+Quadriga is a harness of harnesses. It treats each `(model, harness)` pair as a
+composable unit and orchestrates, validates, and traces them through artifact
+contracts.
 
-本目录存放各 feature 的设计文档。每篇文档回答四个问题：解决什么问题、
-边界在哪、接口长什么样、怎么判定做完了。
+This directory holds the design documents for each feature. Each document answers
+four questions: what problem it solves, where the boundary is, what the interface
+looks like, and how we know it is done.
 
-整体模块划分（核心 / 插件）见 [ARCHITECTURE.md](../ARCHITECTURE.md)。
+The module split (core and plugins) is in [ARCHITECTURE.md](../ARCHITECTURE.md).
 
-## 文档约定
+## Document conventions
 
-- **状态**：`草案` / `评审中` / `已定稿` / `已实现`
-- **依赖**：前置 feature，未完成时本 feature 只能做接口层
-- **里程碑**：v0 / v1 / v2 / v3，见文末
-- 设计文档描述当前认定的方案，变更走 PR 修改原文，不写变更日志
+- **Status**: `Draft` / `In review` / `Final` / `Implemented`
+- **Depends on**: prerequisite features. Until those land, this feature builds the interface layer only.
+- **Milestone**: v0 / v1 / v2 / v3, see below
+- A design document describes the current decision. Changes go through a PR that edits the document. We do not keep a changelog.
 
-## 功能清单
+## Feature list
 
-| ID | 名称 | 一句话 | 依赖 | 里程碑 |
+| ID | Name | Summary | Depends on | Milestone |
 |---|---|---|---|---|
-| F-01 | 声明式 Spec 与 CLI | YAML 描述整张编排图，三级校验，kubectl 风格命令 | — | v0 |
-| F-02 | 结构化 Intake | 流程描述格式、三级校验、分级细化、作者流程 | F-01 | v1 |
-| F-03 | 工作流分析与适合性判定 | 从流程提取边界，判定该不该上多 Agent | F-01 F-02 | v1 |
-| F-04 | Harness 规划 | 把流程合成可执行 spec，附理由，可覆盖 | F-02 F-03 | v1 |
-| F-05 | 编排运行时 | 准入、DAG 调度、全局预算、完整失败语义 | F-01 F-06 F-07 | v1 |
-| F-06 | 确定性交付 | 交付物契约、分级校验、内容寻址、交接检查 | F-01 | v0 |
-| F-07 | 执行适配器 | 进程边界上的 ACP/CLI/HTTP 驱动与能力协商 | — | v0 |
-| F-08 | 能力注册 | Skill 分层解析与 MCP 统一代理 | F-01 | v2 |
-| F-09 | 共享记忆 | run / team / user 三层，带作者与来源 | F-01 F-06 | v2 |
-| F-10 | 可观测性与运行记录 | 类型化事件流、run manifest、重放 | F-01 | v0 |
-| F-11 | 策略与安全 | 权限衰减、校验器只读、沙箱、审计 | F-05 F-07 | v0–v2 |
+| F-01 | Declarative Spec and CLI | YAML describes the whole graph, three validation levels, kubectl-style commands | — | v0 |
+| F-02 | Structured Intake | Process description format, three validation levels, staged refinement, authoring flow | F-01 | v1 |
+| F-03 | Workflow Analysis and Suitability | Extract boundaries from a process and decide whether multi-agent is justified | F-01 F-02 | v1 |
+| F-04 | Harness Planning | Synthesize an executable spec from a process, with rationale and overrides | F-02 F-03 | v1 |
+| F-05 | Orchestration Runtime | Admission, DAG scheduling, global budget, complete failure semantics | F-01 F-06 F-07 | v1 |
+| F-06 | Deterministic Delivery | Artifact contracts, staged validation, content addressing, handoff checks | F-01 | v0 |
+| F-07 | Execution Adapters | ACP, CLI, and HTTP drivers on a process boundary, plus capability negotiation | — | v0 |
+| F-08 | Capability Registry | Layered skill resolution and a single MCP proxy | F-01 | v2 |
+| F-09 | Shared Memory | run, team, and user layers with author and source | F-01 F-06 | v2 |
+| F-10 | Observability and Run Records | Typed event stream, run manifest, replay | F-01 | v0 |
+| F-11 | Policy and Safety | Permission attenuation, read-only validators, sandbox, audit | F-05 F-07 | v0–v2 |
 
-## 分层
+## Layers
 
 ```mermaid
 flowchart TB
-    subgraph L1["输入层"]
+    subgraph L1["Input layer"]
         I[Intake F-02]
         S[Workflow YAML]
     end
-    subgraph L2["控制平面（Go）"]
-        A[分析 F-03]
-        P[规划 F-04]
-        R[运行时 F-05]
-        V[校验 F-06]
-        E[事件 F-10]
-        SEC[策略 F-11]
+    subgraph L2["Control plane (Go)"]
+        A[Analysis F-03]
+        P[Planning F-04]
+        R[Runtime F-05]
+        V[Validation F-06]
+        E[Events F-10]
+        SEC[Policy F-11]
     end
-    subgraph L3["能力层"]
+    subgraph L3["Capability layer"]
         SK[Skill / MCP F-08]
-        MEM[记忆 F-09]
+        MEM[Memory F-09]
     end
-    subgraph L4["执行平面（进程边界）"]
-        AD[适配器 F-07]
+    subgraph L4["Execution plane (process boundary)"]
+        AD[Adapters F-07]
         W1[Claude Code]
         W2[Codex]
-        W3[HTTP 模型]
+        W3[HTTP models]
     end
     I --> A --> P --> S
     S --> R
@@ -67,11 +69,13 @@ flowchart TB
     W1 & W2 & W3 -.-> MEM
 ```
 
-关键约束：**控制平面只用 Go 承担确定性职责，动态部分全部放在子进程后面。**
-Go 负责准入、调度、校验、存储、事件；用户写的 validator、adapter、skill 脚本
-通过进程或协议接入，避免 Go 的插件短板。
+Key constraint: **the control plane uses Go only for deterministic duties. All
+dynamic parts sit behind a child process.** Go handles admission, scheduling,
+validation, storage, and events. User-written validators, adapters, and skill
+scripts connect through a process or a protocol. This avoids the weak plugin
+support in Go.
 
-## 数据流
+## Data flow
 
 ```
 intake → analyze → plan → admit → dispatch → judge → handoff
@@ -79,48 +83,49 @@ intake → analyze → plan → admit → dispatch → judge → handoff
   F-02     F-03    F-04    F-05     F-07      F-06     F-06
 ```
 
-## 里程碑
+## Milestones
 
-| 版本 | 内容 | 判定标准 |
+| Version | Content | Done when |
 |---|---|---|
-| v0 | F-01 F-06 F-07(最小) F-10(最小) | 单 Agent 直通闭环：声明 spec → 起进程 → 产出 → 校验 → 留痕 |
-| v1 | F-02 F-03 F-04 F-05 | 写 intake → 得到「该不该拆 + 怎么拆」→ 跑起来 |
-| v2 | F-08 F-09 F-11 完整 | 多 Agent 共享能力与记忆，权限可审计 |
-| v3 | 经验固化、Web UI | 成功路径沉淀为可复用 skill |
+| v0 | F-01 F-06 F-07 (minimal) F-10 (minimal) | Single-agent path closes: declare a spec, start a process, produce, validate, record |
+| v1 | F-02 F-03 F-04 F-05 | Write intake, get "split or not" and "how to split", then run it |
+| v2 | F-08 F-09 F-11 complete | Agents share capabilities and memory, permissions are auditable |
+| v3 | Experience capture, Web UI | Successful paths become reusable skills |
 
-v0 刻意不做编排。先把交付物的确定性验证立住，这是整个产品的地基；
-地基不牢时，编排能力越强，错误传播得越快。
+v0 deliberately has no orchestration. First make deterministic artifact
+validation stand. That is the foundation of the product. A weak foundation
+spreads errors faster as orchestration improves.
 
-## 已定决策
+## Decided
 
-| 决策 | 结论 | 说明 |
+| Decision | Result | Note |
 |---|---|---|
-| 实现语言 | Go 控制平面 + 进程边界执行平面 | 动态部分全部外置，回避 Go 插件短板 |
-| CLI 二进制名 | `quad` | 2026-12-05 定 |
-| v0 沙箱 | bubblewrap | 无 root、毫秒级启动；本机 WSL2 已实测非特权 userns 可用 |
-| 反向生成 intake | 暂缓 | 待 v1 积累真实 run 样本，见 B-01 |
+| Implementation language | Go control plane + process-boundary execution plane | All dynamic parts stay outside, which avoids the Go plugin gap |
+| CLI binary name | `quad` | Decided 2026-12-05 |
+| v0 sandbox | bubblewrap | No root, millisecond startup. Unprivileged userns verified on the local WSL2 host |
+| Reverse-generated intake | Postponed | Wait for real run samples in v1. See B-01. |
 
-## 待定计划
+## Deferred work
 
-暂缓项、需外部条件才能决策的问题统一记在 [BACKLOG](../backlog.md)。
-各 feature 的「开放问题」只保留当前在研的条目，不再作为长期清单使用。
+Postponed items and items that need an external condition live in [BACKLOG](../backlog.md).
+The "Open questions" section in each feature keeps only the items under active work.
 
-## 术语
+## Glossary
 
-| 术语 | 定义 |
+| Term | Definition |
 |---|---|
-| harness | 模型之外的运行脚手架：状态、工具、上下文、控制策略、交付约束 |
-| intake | 人的现有流程的结构化描述，分析与规划的输入；不参与运行时 |
-| 可组合单元 | 一个 `(model, harness)` 组合，两个同厂 harness 因工具集与权限语义不同也不可互换 |
-| artifact | 交付物，有路径、有 schema、有校验器，内容寻址存储 |
-| gate | 声明式的通过条件，机器可判定 |
-| validator | 外部命令，读交付物、输出结构化结论；对执行 Agent 只读 |
-| admission | 调度前的确定性检查，任一失败则节点不启动 |
-| run | 一次执行的完整记录，含 manifest、事件流、全部 artifact |
+| harness | The runtime scaffolding around a model: state, tools, context, control policy, delivery constraints |
+| intake | A structured description of the user's current process. Input to analysis and planning. It does not run. |
+| composable unit | One `(model, harness)` pair. Two harnesses from the same vendor are not interchangeable, because tool sets and permission semantics differ. |
+| artifact | A deliverable with a path, a schema, and a validator. Stored by content address. |
+| gate | A declarative pass condition that a machine can judge |
+| validator | An external command that reads an artifact and prints a structured verdict. Read-only for the executing agent. |
+| admission | Deterministic checks before scheduling. A node does not start if any check fails. |
+| run | The complete record of one execution: manifest, event stream, and every artifact |
 
-## 全局非目标
+## Global non-goals
 
-- 不做通用工作流引擎（不替代 Temporal、Airflow）
-- 不做提示词管理平台
-- 不内置模型，模型与 harness 一律外部接入
-- 不承诺 LLM 输出确定；承诺验收确定
+- Not a general workflow engine (it does not replace Temporal or Airflow)
+- Not a prompt management platform
+- No built-in model. Models and harnesses always connect from outside.
+- No promise that LLM output is deterministic. The promise is that acceptance is deterministic.

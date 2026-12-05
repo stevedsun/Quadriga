@@ -1,81 +1,86 @@
-# F-07 执行适配器
+# F-07 Execution Adapters
 
-> 状态：草案 · 依赖：无 · 里程碑：v0
+> Status: Draft · Depends on: none · Milestone: v0
 
-## 1. 问题
+## 1. Problem
 
-框架要编排的是一批已经存在的 harness：Claude Code、Codex、各类 CLI 与 HTTP 模型。
-它们的工具、状态、权限语义、事件格式都不一样。控制平面不可能为每一个写死逻辑，
-需要一个稳定的协议边界。
+The framework must orchestrate a set of harnesses that already exist: Claude Code,
+Codex, many CLI tools, and HTTP models. Their tools, state, permission semantics,
+and event formats all differ. The control plane cannot hard-code logic for each
+one. It needs a stable protocol boundary.
 
-Go 的插件机制不适合承载用户扩展，进程边界同时解决了异构性和语言绑定两个问题。
+Go plugins do not carry user extensions well. A process boundary solves both the
+heterogeneity problem and the language binding problem.
 
-## 2. 目标
+## 2. Goals
 
-- 用一条协议接入任意 harness，进程隔离
-- 能力标签可声明、可探测，调度前据此准入
-- 生命周期可管理：启动、握手、派发、心跳、取消、回收
-- 错误可映射到统一的节点状态
+- Connect any harness through one protocol, with process isolation
+- Capabilities that a plugin declares and a probe can verify, used at admission
+- A managed lifecycle: start, handshake, dispatch, heartbeat, cancel, reap
+- Errors that map to the unified node state
 
-## 3. 非目标
+## 3. Non-goals
 
-- 不在 Go 里内嵌 agent 循环
-- 不统一各 harness 的提示词风格
-- 不做模型路由（路由在 spec 层声明）
+- No agent loop embedded in Go
+- No unified prompt style across harnesses
+- No model routing (routing is declared in the spec)
 
-## 4. 设计
+## 4. Design
 
-### 4.1 三种接入方式
+### 4.1 Three connection methods
 
-| 方式 | 适用 | 特点 |
+| Method | Fits | Trait |
 |---|---|---|
-| ACP（Agent Client Protocol）| 原生支持 ACP 的 harness | 首选，有结构化事件与权限协商 |
-| CLI 包装 | 只有命令行的工具 | 通用，靠退出码与文件约定，能力较弱 |
-| HTTP | OpenAI 兼容接口 / 远端服务 | 无本地进程，需额外的状态管理 |
+| ACP (Agent Client Protocol) | Harnesses with native ACP support | Preferred. Structured events and permission negotiation. |
+| CLI wrapper | Tools with only a command line | General. Relies on exit codes and file conventions. Weaker capabilities. |
+| HTTP | OpenAI-compatible endpoints and remote services | No local process. Needs extra state management. |
 
-优先级：ACP > CLI > HTTP。能力不足的组合在准入阶段被拒，不做静默降级。
+Priority: ACP, then CLI, then HTTP. A combination with insufficient capability is
+rejected at admission. There is no silent downgrade.
 
-### 4.2 能力标签
+### 4.2 Capability tags
 
-适配器必须声明，运行时据此准入：
+An adapter must declare these. The runtime uses them at admission:
 
-| 标签 | 含义 | 缺失时的影响 |
+| Tag | Meaning | Effect when missing |
 |---|---|---|
-| `stateful` | 支持跨调用续接会话 | 不能接多节点复用同一会话的图 |
-| `file_access` | 能读写工作目录 | 交付物只能走 stdout，大小受限 |
-| `streaming` | 流式输出 | 无实时进度，只能等终态 |
-| `cancellation` | 支持协作式取消 | 只能强杀，副作用风险高 |
-| `tool_allowlist` | 能按调用限制工具 | 无法做细粒度授权 |
-| `structured_output` | 支持 JSON schema 约束 | 交付物需额外的解析与容错 |
-| `heartbeat` | 运行期可上报存活 | 长任务只能用超时判定 |
+| `stateful` | Continues a session across calls | Cannot serve a graph that reuses one session across nodes |
+| `file_access` | Reads and writes the work directory | Artifacts must go through stdout, so size is limited |
+| `streaming` | Streams output | No live progress, only the final state |
+| `cancellation` | Supports cooperative cancel | Only a hard kill, with higher side-effect risk |
+| `tool_allowlist` | Restricts tools per call | No fine-grained authorization |
+| `structured_output` | Supports a JSON schema constraint | Artifacts need extra parsing and tolerance |
+| `heartbeat` | Reports liveness during the run | Long tasks can only use a timeout |
 
-`quad adapter probe <name>` 探测并输出实际能力，与声明不符时告警。
+`quad adapter probe <name>` measures actual capabilities and warns when they
+differ from the declaration.
 
-### 4.3 生命周期
+### 4.3 Lifecycle
 
 ```mermaid
 sequenceDiagram
-    participant R as 运行时
-    participant A as 适配器
-    participant H as Harness 进程
+    participant R as Runtime
+    participant A as Adapter
+    participant H as Harness process
     R->>A: spawn(config)
-    A->>H: 启动
+    A->>H: start
     H-->>A: handshake(capabilities)
     A-->>R: ready(capabilities)
     R->>A: dispatch(node, inputs, budget)
-    A->>H: 执行
-    H-->>A: event(progress) [可选]
+    A->>H: execute
+    H-->>A: event(progress) [optional]
     H-->>A: result(artifacts, usage)
     A-->>R: node.completed
-    R->>A: cancel() [超时或用户中止]
-    A->>H: SIGTERM → 宽限期 → SIGKILL(进程组)
+    R->>A: cancel() [timeout or user stop]
+    A->>H: SIGTERM → grace period → SIGKILL(process group)
 ```
 
-握手超时 30s，心跳间隔 15s（可选），宽限期 10s。
+Handshake timeout is 30s. Heartbeat interval is 15s and optional. The grace
+period is 10s.
 
-### 4.4 派发契约
+### 4.4 Dispatch contract
 
-适配器收到的输入是自包含的：
+The adapter receives a self-contained input:
 
 ```json
 {
@@ -91,27 +96,30 @@ sequenceDiagram
 }
 ```
 
-路径必须都已实体化。适配器不解析 `$nodes.x` 这类引用，引用在控制平面解析完。
+Every path is already materialized. The adapter does not resolve references like
+`$nodes.x`. The control plane resolves them first.
 
-### 4.5 结果与错误映射
+### 4.5 Result and error mapping
 
-| 适配器结局 | 节点状态 |
+| Adapter outcome | Node state |
 |---|---|
-| 正常结束 + 交付物存在 | completed（仍需过 F-06 校验）|
-| 非零退出 + 可重试错误码 | exception |
-| 非零退出 + 不可重试 | failed |
-| 超时 / 心跳丢失 | exception（首次）→ failed（重试耗尽）|
-| 协议错误 / 握手失败 | rejected |
-| 被取消 | cancelled |
+| Normal exit and the artifact exists | completed (still needs the F-06 validation) |
+| Non-zero exit with a retryable error code | exception |
+| Non-zero exit, not retryable | failed |
+| Timeout or lost heartbeat | exception (first time) → failed (retries exhausted) |
+| Protocol error or handshake failure | rejected |
+| Cancelled | cancelled |
 
-适配器负责把自家错误码翻译成统一分类，翻译表放在适配器内，不进核心。
+The adapter translates its own error codes into the common classes. The
+translation table lives inside the adapter and not in the core.
 
-### 4.6 沙箱：bubblewrap
+### 4.6 Sandbox: bubblewrap
 
-v0 用 bubblewrap（`bwrap`）做进程级隔离：无 root、单文件、启动开销在毫秒级。
-本机（Debian 13 / WSL2，bwrap 0.11.0）已实测非特权 user namespace 可用。
+v0 uses bubblewrap (`bwrap`) for process isolation. It needs no root, ships as one
+binary, and starts in milliseconds. The local host (Debian 13 / WSL2, bwrap
+0.11.0) has a working unprivileged user namespace.
 
-基线策略：
+Baseline policy:
 
 ```bash
 bwrap \
@@ -133,65 +141,65 @@ bwrap \
   /bin/sh -c "$CMD"
 ```
 
-要点：
+Key points:
 
-- `--unshare-all` 同时隔离 net/pid/ipc/uts/cgroup，默认无外网
-- `--unshare-all` **不含** user namespace，必须显式加 `--unshare-user`；
-  否则 `--disable-userns` 直接报 `requires --unshare-user`
-- `--die-with-parent` 加 PID 命名空间，父进程死亡后整组回收，不留孤儿
-- `--clearenv` 后按白名单 `setenv`，凭据无从泄漏
-- `/checks` 与 `/artifacts` 只读挂载，落地 F-11 的只读保护
-- `--cap-drop ALL`，进程不持有任何 capability
-- merged-/usr 系统里 `/bin`、`/sbin` 是软链，漏绑会得到
-  `execvp /bin/sh: No such file or directory`；用 `--ro-bind-try` 兜住
+- `--unshare-all` isolates net, pid, ipc, uts, and cgroup. There is no external network by default.
+- `--unshare-all` does **not** include the user namespace. Add `--unshare-user` explicitly, or `--disable-userns` fails with `requires --unshare-user`.
+- `--die-with-parent` plus the PID namespace reaps the whole group when the parent dies, with no orphans
+- `--clearenv` then `setenv` from an allowlist. Credentials cannot leak.
+- `/checks` and `/artifacts` are mounted read-only, which implements the F-11 read-only protection
+- `--cap-drop ALL` leaves the process with no capabilities
+- On merged-/usr systems, `/bin` and `/sbin` are symlinks. A missing bind produces `execvp /bin/sh: No such file or directory`. `--ro-bind-try` covers it.
 
-基线在本机（WSL2 / Debian 13 / bwrap 0.11.0）实测结果：
+Measured result on the local host (WSL2 / Debian 13 / bwrap 0.11.0):
 
-| 检查 | 实测 |
+| Check | Result |
 |---|---|
-| 用户 | `uid=1000`，非 root |
-| capability | `CapEff: 0000000000000000` |
-| 环境变量 | 宿主 secret 不泄漏（`leak=[]`）|
-| 工作目录 | 可写 |
-| `/usr` | 只读 |
-| 网络 | 无网络接口，外网不可达 |
+| User | `uid=1000`, not root |
+| Capabilities | `CapEff: 0000000000000000` |
+| Environment | Host secret does not leak (`leak=[]`) |
+| Work directory | Writable |
+| `/usr` | Read-only |
+| Network | No network interface, external hosts unreachable |
 
-已知限制，需要补：
+Known limits, and how to close them:
 
-| 限制 | 补法 | 阶段 |
+| Limit | Fix | Stage |
 |---|---|---|
-| 不做 CPU/内存限制 | cgroup v2（`systemd-run --user --scope -p MemoryMax=...`）| v0 |
-| 不做 syscall 过滤 | `--seccomp` profile | v2 |
-| 仅 Linux | macOS 用 `sandbox-exec`，原生 Windows 用 WSL/Job Objects | v2 |
-| 依赖非特权 userns | 启动探测 `unshare -Ur true`，失败给明确提示 | v0 |
+| No CPU or memory limit | cgroup v2 (`systemd-run --user --scope -p MemoryMax=...`) | v0 |
+| No syscall filter | `--seccomp` profile | v2 |
+| Linux only | macOS uses `sandbox-exec`. Native Windows uses WSL or Job Objects. | v2 |
+| Depends on unprivileged userns | Probe `unshare -Ur true` at startup and give a clear message on failure | v0 |
 
-宿主兼容性提示：Ubuntu 23.10+ 默认开启
-`kernel.apparmor_restrict_unprivileged_userns`，会让 bwrap 直接失败。
-启动时必须探测，不能假设可用。
+Host compatibility note: Ubuntu 23.10 and later enable
+`kernel.apparmor_restrict_unprivileged_userns` by default, and bwrap then fails
+directly. Probe at startup. Do not assume it works.
 
-网络：开启时用 `--share-net`。域名级白名单在容器内做不到，
-由控制平面上的代理实现，子进程通过 `HTTP(S)_PROXY` 指向代理。
+Network: when enabled, use `--share-net`. A domain allowlist is not possible
+inside the container. A proxy on the control plane implements it, and the child
+points `HTTP(S)_PROXY` at that proxy.
 
-沙箱接口抽象成 `Sandbox` 接口，v0 只实现 bubblewrap 驱动。
+The sandbox is abstracted as a `Sandbox` interface. v0 implements the bubblewrap
+driver only.
 
-## 5. 失败模式
+## 5. Failure modes
 
-- **适配器泄漏资源**：子进程退出但文件句柄/端口未释放。退出时统一回收进程组与临时目录
-- **能力声明造假**：声明 stateful 实际无状态。以 probe 结果为准，声明仅作提示
-- **CLI 包装的脆弱性**：靠正则解析输出，工具升级即失效。优先推动 ACP，CLI 只做兜底
-- **环境差异**：WSL / macOS / Linux 的进程信号语义不同。取消逻辑需要平台分支与测试
-- **凭据透传**：环境变量白名单漏配导致 token 泄露。默认拒绝，显式放行
+- **Adapter leaks resources**: the child exits but file handles or ports stay open. Reap the process group and the temporary directory together.
+- **False capability declaration**: the adapter claims stateful but is not. Trust the probe result. The declaration is a hint only.
+- **Fragile CLI wrappers**: parsing output with a regex breaks on the next tool upgrade. Push ACP first. Keep CLI as a fallback.
+- **Environment differences**: WSL, macOS, and Linux handle process signals differently. Cancel logic needs platform branches and tests.
+- **Credential passthrough**: a missing allowlist entry leaks a token. Deny by default and allow explicitly.
 
-## 6. 验收标准
+## 6. Acceptance criteria
 
-- [ ] 三个真实 harness（含一个 CLI 包装）跑通完整派发与取消
-- [ ] 取消后 10s 内进程组全部回收，无残留
-- [ ] 每种错误映射有集成测试
-- [ ] probe 结果与声明不一致时产生明确告警
-- [ ] 适配器崩溃不影响控制平面
+- [ ] Three real harnesses, including one CLI wrapper, complete a full dispatch and cancel
+- [ ] After a cancel, the process group is fully reaped within 10s with no residue
+- [ ] Every error mapping has an integration test
+- [ ] A probe result that differs from the declaration produces a clear warning
+- [ ] An adapter crash does not affect the control plane
 
-## 7. 开放问题
+## 7. Open questions
 
-- ACP 版本演进如何兼容，是否需要能力协商的最小公共集
-- 是否支持常驻适配器进程（省启动开销），与隔离性如何权衡
-- 远端 HTTP harness 的会话状态由谁持有
+- How to stay compatible as ACP evolves. Do we need a minimum common set for capability negotiation?
+- Whether to support a long-lived adapter process to save startup cost, and how that trades off against isolation
+- Who owns session state for a remote HTTP harness

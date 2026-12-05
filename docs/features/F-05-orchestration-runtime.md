@@ -1,197 +1,207 @@
-# F-05 编排运行时
+# F-05 Orchestration Runtime
 
-> 状态：草案 · 依赖：F-01 F-06 F-07 · 里程碑：v1
+> Status: Draft · Depends on: F-01 F-06 F-07 · Milestone: v1
 
-## 1. 问题
+## 1. Problem
 
-编排跨 harness 的任务，本质是分布式系统问题：进程会挂、消息会丢、部分失败是常态。
-把调度权交给模型会导致不可审计的执行路径；把调度写死在代码里又无法表达异构任务。
+Orchestrating work across harnesses is a distributed systems problem. Processes
+die, messages get lost, and partial failure is normal. Giving scheduling
+authority to a model produces an execution path that cannot be audited. Hard-coding
+the schedule cannot express heterogeneous tasks.
 
-## 2. 目标
+## 2. Goals
 
-- 调度决策归运行时，语义判断归模型
-- 调度前的确定性准入，任一不过则不启动
-- 跨图共享的全局预算与递归保护
-- 完整的节点状态机与失败传播规则
-- 可重放、可中断、可人工介入
+- Scheduling decisions belong to the runtime. Semantic judgment belongs to the model.
+- Deterministic admission before scheduling. A node does not start if any check fails.
+- A global budget shared across the graph, plus recursion protection
+- A complete node state machine and failure propagation rules
+- Replay, interruption, and human intervention
 
-## 3. 非目标
+## 3. Non-goals
 
-- 不做跨机器的分布式调度（v1 单机多进程；分布式留接口）
-- 不做优先级抢占
-- 不做秒级实时调度
+- No cross-machine distributed scheduling (v1 is one machine with many processes. Distributed support is an interface only.)
+- No priority preemption
+- No sub-second real-time scheduling
 
-## 4. 设计
+## 4. Design
 
-### 4.1 三层状态
+### 4.1 Three-axis state
 
-把「任务怎么样」「这次尝试怎么样」「进程还在不在」拆成三条独立的轴。
-合并成单一状态会带来两类典型错误：进程退出被当成任务失败；worker 自报成功被当成任务完成。
+Split "how is the task", "how is this attempt", and "is the process alive" into
+three independent axes. A single merged state causes two typical errors: a process
+exit is read as a task failure, and a worker's self-reported success is read as
+task completion.
 
-| 轴 | 取值 | 写入方 |
+| Axis | Values | Writer |
 |---|---|---|
-| 任务（task） | pending / admitted / running / completed / exception / failed / cancelled / skipped / rejected | 调度器 |
-| 尝试（attempt） | succeeded / failed / cancelled / superseded，另记 attempt 序号 | 适配器 + 校验器 |
-| 进程（process） | running / exited / lost / unverifiable | 探活 |
+| task | pending / admitted / running / completed / exception / failed / cancelled / skipped / rejected | Scheduler |
+| attempt | succeeded / failed / cancelled / superseded, plus the attempt number | Adapter and validator |
+| process | running / exited / lost / unverifiable | Liveness probe |
 
-合并规则：
+Merge rules:
 
-- 任务进入 `completed` 需要 `attempt = succeeded` **且** 交付物校验通过，两者缺一不可
-- `attempt = failed` 时任务回 admitted 重试，或置 failed（重试耗尽 / 熔断）
-- `process = lost` 不代表尝试失败，可能只是探活失败，必须先查该节点的尝试记录
-  （`quad logs --node`）再决定
-- `process = unverifiable` 时禁止自动重试，转人工确认，避免同一节点开出两个进程
-- 三条轴分别写事件，任何一条变化都不去改写另外两条的记录
+- A task reaches `completed` only when `attempt = succeeded` **and** artifact validation passes. Neither alone is enough.
+- When `attempt = failed`, the task returns to admitted for a retry, or moves to failed (retries exhausted or circuit breaker).
+- `process = lost` does not mean the attempt failed. It may be a failed liveness probe. Check the node's attempt record first (`quad logs --node`).
+- When `process = unverifiable`, automatic retry is forbidden. Send it to a human, so one node does not start two processes.
+- Each axis writes its own events. A change on one axis does not rewrite the record of the other two.
 
-下图是任务轴，尝试轴与进程轴作为独立字段随事件保存：
+The diagram below shows the task axis. The attempt axis and the process axis are
+stored as independent fields on each event.
 
 ```mermaid
 stateDiagram-v2
     [*] --> pending
-    pending --> admitted: 准入通过
-    pending --> rejected: 准入失败
+    pending --> admitted: admission passed
+    pending --> rejected: admission failed
     admitted --> running
-    running --> completed: 尝试成功 + 交付物校验通过
-    running --> exception: 可恢复错误
-    running --> failed: 不可恢复 / 重试耗尽
-    running --> cancelled: 用户或策略中止
-    exception --> running: host 修复后重试
-    exception --> failed: 修复失败或超预算
+    running --> completed: attempt succeeded + artifact validation passed
+    running --> exception: recoverable error
+    running --> failed: unrecoverable / retries exhausted
+    running --> cancelled: user or policy stop
+    exception --> running: retry after host repair
+    exception --> failed: repair failed or over budget
     completed --> [*]
     failed --> [*]
     cancelled --> [*]
 ```
 
-`exception` 与 `failed` 必须分开：前者表示运行时仍可介入，后者表示该分支终止。
-这个区分决定了 host 有没有修复窗口，也是长时任务能活下来的关键。
+`exception` and `failed` must stay apart. The first means the runtime can still
+intervene. The second means the branch ends. That distinction decides whether the
+host gets a repair window. It is also what keeps long tasks alive.
 
-### 4.2 准入检查
+### 4.2 Admission checks
 
-调度前逐节点执行，全部为确定性检查：
+These run per node before scheduling. All of them are deterministic:
 
-| 类别 | 检查项 | 失败处理 |
+| Category | Check | On failure |
 |---|---|---|
-| 结构 | 上游已完成、引用可解析、出参 schema 兼容 | rejected |
-| 能力 | 适配器声明的能力标签覆盖节点需求 | rejected |
-| 环境 | 工作目录可写、沙箱可创建、网络策略已加载 | rejected |
-| 凭据 | 声明的 secret 存在且未过期 | rejected |
-| 预算 | 剩余预算 ≥ 节点估算下界 | deferred（等待或终止）|
+| Structure | Upstream completed, references resolve, output schema is compatible | rejected |
+| Capability | The adapter's declared capability tags cover the node's needs | rejected |
+| Environment | Work directory is writable, sandbox can start, network policy is loaded | rejected |
+| Credentials | The declared secret exists and has not expired | rejected |
+| Budget | Remaining budget ≥ the node estimate's lower bound | deferred (wait or stop) |
 
-准入失败不清空整个 run：其他分支继续，失败节点置 rejected 并向上报告。
+An admission failure does not clear the whole run. Other branches continue. The
+failed node goes to rejected and reports upward.
 
-### 4.3 调度
+### 4.3 Scheduling
 
-- 就绪队列按拓扑序 + 并行上限出队
-- 同一 Agent 的并发默认 1，可在 agent 上声明 `concurrency`
-- 节点数 < 2 时跳过图，直接单点委派（省一层开销）
-- 长时节点支持 heartbeat，超时未心跳进入 exception
-- 取消是协作式：发信号 → 等宽限期 → 强杀
+- The ready queue pops in topological order, up to the parallelism limit
+- Concurrency for one agent defaults to 1. Declare `concurrency` on the agent to change it.
+- With fewer than 2 nodes, skip the graph and dispatch directly. This saves one layer of overhead.
+- Long nodes support a heartbeat. A missed heartbeat moves the node to exception.
+- Cancellation is cooperative: send a signal, wait for the grace period, then kill.
 
-### 4.4 预算
+### 4.4 Budget
 
-四级硬闸，作用于整个 run：
+Four hard limits apply to the whole run:
 
-| 维度 | 默认 | 说明 |
+| Dimension | Default | Note |
 |---|---|---|
-| nodes | 32 | 节点总数上限，防图爆炸 |
-| tokens | 2,000,000 | 所有子进程累计 |
-| wall | 60m | 墙钟时间 |
-| tool_calls | 2,000 | 所有工具调用累计 |
+| nodes | 32 | Maximum node count, to stop graph explosion |
+| tokens | 2,000,000 | Sum across all child processes |
+| wall | 60m | Wall-clock time |
+| tool_calls | 2,000 | Sum across all tool calls |
 
-跨委派共享同一个预算池。子任务消耗计入父任务，**禁止递归委派**：
-子节点再发起编排时，深度超过 1 即拒绝，返回明确错误码。
+Delegations share one budget pool. A child's consumption counts against its
+parent. **Recursive delegation is forbidden.** When a child node starts another
+orchestration, a depth above 1 is rejected with a clear error code.
 
-这条限制来自组合理论的前提：共同预算下的覆盖扩展才有意义。没有全局闸门，
-「多 Agent 更强」不成立。
+This limit comes from the premise of composition theory: coverage only grows when
+agents share a budget. Without a global gate, "more agents are stronger" does not
+hold.
 
-### 4.5 失败传播
+### 4.5 Failure propagation
 
-| 上游状态 | 下游处理 |
+| Upstream state | Downstream handling |
 |---|---|
-| completed | 正常调度 |
-| failed | 置 skipped，标记 `blocked_by` |
-| cancelled | 置 cancelled |
-| exception | 等待 host 决策，不自动传播 |
-| rejected | 置 skipped |
+| completed | Schedule normally |
+| failed | Set skipped and record `blocked_by` |
+| cancelled | Set cancelled |
+| exception | Wait for a host decision. Do not propagate automatically. |
+| rejected | Set skipped |
 
-host 决策有四种：局部重试、改图重规划（受预算约束）、降级为人工、终止 run。
-每次决策记 `host.decision` 事件，包含依据与影响范围。
+The host has four decisions: local retry, re-plan the graph (within budget),
+degrade to a human, or stop the run. Each decision writes a `host.decision` event
+with the reason and the affected scope.
 
-### 4.6 熔断
+### 4.6 Circuit breaker
 
-spec 里的 `retry.max` 是单节点的重试预算，熔断是压在它上面的全局安全网：
-同一节点的连续尝试达到 3 次仍未成功，置 `failed` 并停止派发。
+`retry.max` in the spec is a per-node retry budget. The circuit breaker is the
+global safety net above it. A node that fails three consecutive attempts moves to
+`failed` and stops dispatching.
 
-| 计入熔断 | 不计入 |
+| Counts toward the breaker | Does not count |
 |---|---|
-| 进程异常退出 | worker 自己报告 `failed` |
-| 超时、探活 lost | 预算不足导致的 deferred |
-| 交付物校验不通过 | 用户主动取消 |
+| Process exits abnormally | The worker reports `failed` itself |
+| Timeout, liveness lost | Deferred for budget reasons |
+| Artifact validation fails | The user cancels |
 
-- 熔断时写 `node.circuit_broken` 事件，附三次尝试的失败摘要与各自的事件序号
-- 计数按节点维护，不跨节点累计
-- `quad retry --force` 显式重置计数，同时记一条审计事件
-- 熔断后后继节点按 4.5 的规则置 skipped
+- A trip writes a `node.circuit_broken` event with a summary of the three failures and their event sequence numbers
+- The count is per node and does not accumulate across nodes
+- `quad retry --force` resets the count explicitly and writes an audit event
+- After a trip, successors follow the 4.5 rules and become skipped
 
-区分这两种失败的意义：worker 报告失败是任务结论，运行故障是系统问题。
-把系统问题算成任务失败，会让调度器错误地放弃本可重试的工作。
+Why separate the two failures: a worker report is a task conclusion. A runtime
+fault is a system problem. Counting system problems as task failures makes the
+scheduler abandon work that could still succeed.
 
-### 4.7 协作通道
+### 4.7 Collaboration channel
 
-委派不能是单向的。长任务里 worker 会遇到需要人拍板的不可逆决定，
-没有通道时它只能猜，或者停在原地直到超时。
+Delegation cannot be one-way. During a long task, a worker meets an irreversible
+decision that a human must make. Without a channel, the worker guesses, or stops
+until the timeout.
 
-三种消息，走宿主中转：
+Three messages, relayed through the host:
 
-| 消息 | 方向 | 内容 |
+| Message | Direction | Content |
 |---|---|---|
-| `node.question` | worker → 宿主 | node_id、问题、2–8 个选项、默认选项、超时 |
-| `host.answer` | 宿主 → worker | 选项值、回答来源（宿主判定 / 人） |
-| `node.blocked` | 运行时记录 | 等待开始与结束时间 |
+| `node.question` | worker → host | node_id, question, 2 to 8 options, default option, timeout |
+| `host.answer` | host → worker | Chosen value, answer source (host judgment or human) |
+| `node.blocked` | Runtime record | Wait start and end time |
 
-规则：
+Rules:
 
-- 问题必须带选项，自由文本只作补充，保证回答可被机器处理
-- 宿主能自行判定时直接回答，不能判定时上浮给人（审批策略见 F-11）
-- 等待期间占用墙钟预算，不消耗 token
-- 超时行为在 spec 里声明：`fail` / `use_default` / `wait`
-- 回答作为下一轮输入注入，不重启会话，worker 保留已有上下文
-- 问答全部进事件流，重放时能看到「谁在什么时候问了什么、谁答的」
+- A question must carry options. Free text is supplementary only, so a machine can process the answer.
+- The host answers directly when it can decide. Otherwise the question moves up to a human (approval policy in F-11).
+- Waiting consumes wall-clock budget and no tokens.
+- The timeout behavior is declared in the spec: `fail`, `use_default`, or `wait`.
+- The answer is injected into the next turn. The session does not restart, and the worker keeps its context.
+- Every question and answer goes into the event stream. A replay shows who asked what, when, and who answered.
 
-这条通道也是人工介入的最小单元。比整节点审批更细，比让 worker 硬猜更安全。
+This channel is also the smallest unit of human intervention. It is finer than a
+whole-node approval and safer than letting the worker guess.
 
-### 4.8 幂等与重放
+### 4.8 Idempotency and replay
 
-- 交付物内容寻址，同一输入重跑产生同一路径，天然幂等
-- 外部副作用（写数据库、发消息）必须由节点声明 `idempotency_key`，
-  运行时在 dispatch 时透传，重跑时复用
-- run_id + node_id + attempt 组成执行标识，事件流可据此去重
+- Artifacts use content addressing. A rerun with the same input produces the same path, so the design is idempotent by construction.
+- External side effects (database writes, messages) require the node to declare an `idempotency_key`. The runtime passes it through at dispatch and reuses it on a rerun.
+- `run_id` plus `node_id` plus `attempt` forms the execution identity. The event stream can deduplicate against it.
 
-## 5. 失败模式
+## 5. Failure modes
 
-- **调度过度依赖模型**：让 planner 决定下一步调用谁，导致路径不可预测。调度权留在运行时
-- **预算泄漏**：子进程被杀但孙进程存活。用进程组管理，杀整组
-- **孤儿 run**：进程崩溃后状态文件残留。启动时做 orphan 扫描，标记为 interrupted
-- **重试放大副作用**：无幂等键的重试会重复写入。强制外部副作用声明幂等键
-- **异常吞掉**：exception 长时间无人处理导致 run 悬挂。设置 exception 停留上限
-- **状态轴混淆**：把进程退出当成任务失败，或把 worker 自报成功当成任务完成。
-  三条轴分开记录，`completed` 要求尝试成功与校验通过同时成立
-- **双开 agent**：探活 unverifiable 时自动重试，导致同一节点两个进程并行。
-  unverifiable 一律转人工，不自动恢复
+- **Scheduling depends too much on the model**: a planner decides what to call next, so the path becomes unpredictable. Keep scheduling authority in the runtime.
+- **Budget leak**: a child process dies but a grandchild stays alive. Manage process groups and kill the whole group.
+- **Orphan run**: a process crashes and leaves state files behind. Scan for orphans at startup and mark them interrupted.
+- **Retries amplify side effects**: a retry without an idempotency key writes twice. Require an idempotency key for external side effects.
+- **Swallowed exception**: an exception waits too long and the run hangs. Set a limit on time spent in exception.
+- **Mixed state axes**: a process exit is read as a task failure, or a worker's self-report is read as completion. Record the three axes separately. `completed` requires both a successful attempt and a passing validation.
+- **Double-started agent**: an automatic retry after `unverifiable` liveness starts two processes for one node. Always send `unverifiable` to a human. Never recover automatically.
 
-## 6. 验收标准
+## 6. Acceptance criteria
 
-- [ ] 状态机的全部合法转移有单测，非法转移被拒
-- [ ] 杀父进程后 10 秒内孙进程全部退出
-- [ ] 预算超限时 run 在 5 秒内停止派发并落最终状态
-- [ ] 断点续跑：manifest + 事件流能完整重建节点状态
-- [ ] 递归委派在深度 2 被拒，返回可读错误
-- [ ] 三条轴独立落盘，任一轴变化不改写另外两轴的记录
-- [ ] 连续 3 次尝试失败触发熔断，worker 自报失败不计入计数
-- [ ] worker 发问在 2 秒内到达宿主，回答注入后会话不重启
+- [ ] Unit tests cover every legal state transition. Illegal transitions are rejected.
+- [ ] All grandchild processes exit within 10 seconds after the parent is killed
+- [ ] On a budget overrun, the run stops dispatching within 5 seconds and records the final state
+- [ ] Resume from a checkpoint: manifest plus event stream rebuild node state completely
+- [ ] Recursive delegation is rejected at depth 2 with a readable error
+- [ ] The three axes are stored separately. A change on one axis does not rewrite the other two.
+- [ ] Three consecutive attempt failures trip the breaker. A worker's self-reported failure does not count.
+- [ ] A worker question reaches the host within 2 seconds. Injecting the answer does not restart the session.
 
-## 7. 开放问题
+## 7. Open questions
 
-- 并行上限默认值与硬件的关系，是否需要自动探测
-- exception 的人工介入窗口是否可配置为「无限等待」
-- 是否需要为长任务引入租约（lease），避免同一 run 被两个进程接管
+- The relationship between the default parallelism limit and the hardware. Should the runtime probe it?
+- Whether the human intervention window for exception can be configured as an unlimited wait
+- Whether long tasks need a lease, so two processes cannot take over one run

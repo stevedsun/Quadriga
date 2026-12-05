@@ -1,29 +1,30 @@
-# F-11 策略与安全
+# F-11 Policy and Safety
 
-> 状态：草案 · 依赖：F-05 F-07 · 里程碑：v0–v2
+> Status: Draft · Depends on: F-05 F-07 · Milestone: v0–v2
 
-## 1. 问题
+## 1. Problem
 
-编排框架把多个具备工具调用能力的进程放在一起，授权面是乘法级放大的。
-一条提示注入就可能让某个子 Agent 调用它本不该有的工具；一个可写的校验器
-可以让整条确定性链路失效。
+An orchestration framework puts several processes with tool-calling ability in one
+place. The authorization surface multiplies. One prompt injection can make a child
+agent call a tool it must not have. A writable validator can break the whole
+deterministic chain.
 
-## 2. 目标
+## 2. Goals
 
-- 权限只减不增：子 Agent 的权限严格是父级与节点声明的交集
-- 校验器与策略文件对执行 Agent 只读
-- 凭据不经子进程环境
-- 关键动作有审计与人工审批通道
+- Permissions only shrink. A child agent's permission is exactly the intersection of the parent and the node declaration.
+- Validators and policy files are read-only for the executing agent
+- Credentials never pass through the child process environment
+- Critical actions have an audit trail and a human approval path
 
-## 3. 非目标
+## 3. Non-goals
 
-- 不做企业级 IAM
-- 不做主机层入侵检测
-- 不保证第三方 harness 内部行为的正确性，只约束它可见的边界
+- No enterprise IAM
+- No host-level intrusion detection
+- No guarantee about the internal behavior of a third-party harness. This feature constrains the boundary the harness can see.
 
-## 4. 设计
+## 4. Design
 
-### 4.1 权限衰减
+### 4.1 Permission attenuation
 
 ```yaml
 policies:
@@ -32,39 +33,41 @@ policies:
     max:     [fs:read, fs:write:workdir, net:none]
 ```
 
-规则：
+Rule:
 
 ```
-子节点实际权限 = 父级权限 ∩ 节点声明 ∩ 策略上限
+effective child permission = parent permission ∩ node declaration ∩ policy maximum
 ```
 
-三类求交之后仍然为空的操作直接拒绝。任何节点都无法通过声明获得父级没有的权限，
-这条在代码层强制，配置无法绕过。
+An operation whose intersection is empty is denied. No node can obtain a
+permission its parent lacks by declaring it. Code enforces this rule, and
+configuration cannot bypass it.
 
-文件系统权限按路径域划分：`workdir` 可写、`artifacts` 只读、`checks` 只读、
-`secrets` 不可见。
+File system permissions are split by path domain: `workdir` is writable,
+`artifacts` is read-only, `checks` is read-only, and `secrets` is invisible.
 
-### 4.2 只读保护
+### 4.2 Read-only protection
 
-| 对象 | 权限 | 理由 |
+| Object | Permission | Reason |
 |---|---|---|
-| validator 与 schema | 只读 | 否则可改写校验逻辑放行任意产出 |
-| 策略文件 | 只读 | 否则可自行扩权 |
-| 其他节点的 artifacts | 只读 | 防止跨节点篡改 |
-| 自身 workdir | 读写 | 正常执行需要 |
+| validator and schema | Read-only | Otherwise an agent rewrites the check and passes any output |
+| policy files | Read-only | Otherwise an agent grants itself more permission |
+| artifacts of other nodes | Read-only | Prevents cross-node tampering |
+| own workdir | Read and write | Normal execution needs it |
 
-实现上用挂载权限或文件所有权区分，不依赖 Agent 自觉。
+Implement this with mount permissions or file ownership. Do not rely on agent
+discipline.
 
-### 4.3 凭据
+### 4.3 Credentials
 
-- 凭据只存在控制平面
-- 子进程环境变量白名单，默认不继承
-- MCP 调用时由代理在最后一跳注入
-- 日志与事件中一律脱敏
+- Credentials exist only in the control plane
+- The child environment is an allowlist and inherits nothing by default
+- The MCP proxy injects credentials at the last hop of a call
+- Logs and events are always redacted
 
-### 4.4 网络
+### 4.4 Network
 
-默认关闭。按节点声明开启，粒度到域名或 CIDR：
+Off by default. Enabled per node, down to a domain or a CIDR:
 
 ```yaml
 network:
@@ -72,59 +75,64 @@ network:
   deny:  ["*"]
 ```
 
-deny 优先于 allow。DNS 解析结果也要校验，防 DNS rebinding 一类的绕过。
+Deny beats allow. Validate the DNS resolution too, which blocks bypasses such as
+DNS rebinding.
 
-### 4.5 人工审批
+### 4.5 Human approval
 
-声明式 gate，可长时间阻塞：
+A declarative gate that can block for a long time:
 
 ```yaml
 - id: approve
   type: human
-  message: 确认运价规则抽取结果
+  message: Confirm the extracted freight rules
   approvers: [owner]
   timeout: 24h
   on_timeout: fail
 ```
 
-审批请求与结果都进事件流。审批人看到的是交付物快照哈希，
-避免审批后被替换。
+Approval requests and results enter the event stream. The approver sees the
+artifact snapshot hash, so the artifact cannot be replaced after approval.
 
-worker 在执行中发起的提问走 F-05 的协作通道，最终由本节的策略决定能否由宿主自动回答。
+A question that a worker raises during execution goes through the F-05
+collaboration channel. The policy in this section decides whether the host may
+answer it automatically.
 
-### 4.6 威胁模型
+### 4.6 Threat model
 
-| 威胁 | 路径 | 缓解 |
+| Threat | Path | Mitigation |
 |---|---|---|
-| 提示注入越权 | 上游交付物含指令，诱导下游调用工具 | 工具白名单 + 权限衰减 + 交付物来源标记 |
-| 校验器篡改 | Agent 改写 checks/ | 只读挂载 + 每次运行记录校验器哈希 |
-| 路径穿越 | 交付物路径含 `..` | 路径规范化 + 根目录 jail |
-| 记忆污染 | 写入错误事实到 team 层 | 写权限显式开启 + 来源必填 + 冲突保留 |
-| 凭据外泄 | 环境变量或日志 | 白名单 + 最后跳注入 + 写前脱敏 |
-| 资源耗尽 | 无限子进程或大文件 | 预算闸门 + 文件大小上限 + 进程数上限 |
-| 递归委派 | Agent 自行再开编排 | 深度上限 + 预算继承 |
+| Prompt injection escalation | An upstream artifact contains instructions that make a downstream node call a tool | Tool allowlist + permission attenuation + artifact source marking |
+| Validator tampering | An agent rewrites `checks/` | Read-only mount + record the validator hash on every run |
+| Path traversal | An artifact path contains `..` | Path normalization + root directory jail |
+| Memory pollution | Wrong facts are written to the team layer | Explicit write permission + required source + conflicts kept |
+| Credential leak | Environment variables or logs | Allowlist + last-hop injection + redaction before write |
+| Resource exhaustion | Unlimited child processes or large files | Budget gate + file size limit + process count limit |
+| Recursive delegation | An agent starts another orchestration | Depth limit + budget inheritance |
 
-### 4.7 审计
+### 4.7 Audit
 
-每次权限决策、审批、拒绝都落事件，内容包含：主体（run/node/agent）、
-动作、对象、结果、依据规则。审计日志随 run 目录保存，不可被 Agent 修改。
+Every permission decision, approval, and denial writes an event. It records the
+subject (run, node, agent), the action, the object, the result, and the rule
+behind it. The audit log lives with the run directory and the agent cannot modify
+it.
 
-## 5. 失败模式
+## 5. Failure modes
 
-- **权限模型过于宽松**：默认给太多，后面收不回来。默认最小权限，按需开启
-- **只读保护被绕过**：通过软链接或工作目录逃逸。路径解析一律 realpath 后再判定
-- **审批疲劳**：审批点太多，用户开始无脑点通过。只把不可逆、高成本的动作设为人工
-- **策略不可读**：规则太复杂导致用户看不懂。策略支持 `quad explain-policy <node>` 展开实际生效权限
+- **A permission model that is too loose**: the default grants too much and later cannot be reduced. Start from least privilege and enable on demand.
+- **Read-only protection bypassed**: through a symlink or a workdir escape. Resolve every path with realpath before the check.
+- **Approval fatigue**: too many approval points make users click through without reading. Reserve human approval for irreversible and costly actions.
+- **Unreadable policy**: complex rules that users cannot follow. `quad explain-policy <node>` expands the effective permissions.
 
-## 6. 验收标准
+## 6. Acceptance criteria
 
-- [ ] 任何节点无法获得父级不具备的权限（用越权用例矩阵验证）
-- [ ] 执行 Agent 无法写入 checks/ 与策略文件
-- [ ] 子进程环境中不含任何 secret（进程环境断言）
-- [ ] 路径穿越用例 100% 被拒
-- [ ] 所有权限拒绝都有审计事件
+- [ ] No node can obtain a permission its parent lacks (verified with an escalation case matrix)
+- [ ] The executing agent cannot write to `checks/` or to policy files
+- [ ] No secret appears in a child process environment (asserted with a process environment check)
+- [ ] All path traversal cases are rejected
+- [ ] Every permission denial has an audit event
 
-## 7. 开放问题
+## 7. Open questions
 
-- 审批的多人会签是否需要
-- 是否需要策略的静态分析器，在 run 前报出「这张图实际需要哪些权限」
+- Whether approval needs multi-person sign-off
+- Whether policy needs a static analyzer that reports the permissions a graph will actually need, before the run

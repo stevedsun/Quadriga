@@ -1,44 +1,46 @@
-# F-02 结构化 Intake
+# F-02 Structured Intake
 
-> 状态：草案 · 依赖：F-01 · 里程碑：v1
+> Status: Draft · Depends on: F-01 · Milestone: v1
 
-## 1. 问题
+## 1. Problem
 
-用户最清楚的是「我平时怎么做这件事」，最不清楚的是「哪些环节可以交给机器」。
-这两者之间的差距，无法靠自然语言描述补上：口头流程几乎总是漏掉产物格式、
-验收标准和权限边界，而边界判定恰好全部依赖这三项。
+Users know best how they do the work today. They know least about which steps a
+machine can take over. A natural language description cannot close that gap.
+A verbal process almost always omits artifact formats, acceptance criteria, and
+permission boundaries. Boundary detection depends on exactly these three items.
 
-intake 是这个框架的入口。它的质量决定了后面每一步的上限。
+Intake is the entry point to the framework. Its quality sets the ceiling for
+every step after it.
 
-## 2. 目标
+## 2. Goals
 
-- 定义一份可校验、可 diff、可分阶段细化的流程描述格式
-- 用户能在 10 分钟内从零填完一个 5 步流程
-- 校验错误精确到步骤与字段，并给出补全建议
-- 把「人能凭经验判断」和「机器需要可判定条件」的差异显式暴露出来
-- 分析结论可追溯到具体版本的 intake
+- Define a process description format that is validatable, diffable, and refined in stages
+- Let a user fill in a 5-step process from scratch in 10 minutes
+- Report validation errors at the step and field level, with a suggestion
+- Make the gap between "a human judges by experience" and "a machine needs a decidable condition" explicit
+- Trace every analysis result back to a specific intake version
 
-## 3. 非目标
+## 3. Non-goals
 
-- 不做流程挖掘（从运行日志自动还原，见 BACKLOG B-01）
-- 不做 BPMN 级建模，不表达组织架构与审批链条
-- 不直接作为运行时契约（见 4.6）
+- No process mining (automatic recovery from run logs, see BACKLOG B-01)
+- No BPMN-level modeling. It does not express org charts or approval chains.
+- Not a runtime contract (see 4.6)
 
-## 4. 设计
+## 4. Design
 
-### 4.1 文件与命令
+### 4.1 File and commands
 
-- 默认文件名 `intake.yaml`，可用 `--file` 指定
-- 与 spec 分开存放，进版本控制，运行时只读
+- Default file name is `intake.yaml`. Use `--file` to override.
+- Stored apart from the spec, kept in version control, read-only at runtime
 
-| 命令 | 作用 |
+| Command | Purpose |
 |---|---|
-| `quad intake init` | 生成带注释的骨架 |
-| `quad intake validate` | 三级校验，输出当前细化级别与缺口 |
-| `quad intake show --tree` | 表格展示步骤、产物、依赖 |
-| `quad intake diff <a> <b>` | 比对两个版本，标注新增/删除的步骤与产物 |
+| `quad intake init` | Generate an annotated skeleton |
+| `quad intake validate` | Three validation levels. Print the current refinement level and the gaps. |
+| `quad intake show --tree` | Show steps, artifacts, and dependencies as a table |
+| `quad intake diff <a> <b>` | Compare two versions and mark added or removed steps and artifacts |
 
-### 4.2 完整格式
+### 4.2 Full format
 
 ```yaml
 apiVersion: quadriga/v1
@@ -48,16 +50,16 @@ metadata:
   owner: steve
   version: 3
 
-context:                       # 可选，给分析器的背景
-  domain: 国际货运运价
-  constraints: [不允许外网, 单次处理不超过 500 行]
-  known_failures: [源表列名每季度变化]
+context:                       # optional background for the analyzer
+  domain: international freight pricing
+  constraints: [no external network, at most 500 rows per run]
+  known_failures: [source column names change every quarter]
 
 steps:
   - id: s1
-    title: 读取源表
+    title: Read the source sheet
     actor: tool                # human | tool | llm | external
-    action: 从 Excel 读出人员、航班、联程信息
+    action: Read people, flights, and connections from Excel
     in:
       - {name: sheet, type: file, format: xlsx, required: true}
     out:
@@ -73,41 +75,41 @@ steps:
     notes: null
 ```
 
-### 4.3 字段说明
+### 4.3 Field reference
 
-| 字段 | 必填 | 说明 | 影响 |
+| Field | Required | Description | Effect |
 |---|---|---|---|
-| `id` | 是 | `s1` 形式，进程内唯一 | 引用锚点 |
-| `title` | 是 | 一句话概括 | 生成的节点名候选 |
-| `actor` | 是 | 谁执行：人/工具/模型/外部系统 | `human` 会转成人工 gate，不计入 Agent 分工 |
-| `action` | 是 | 动词开头，具体动作 | 写职责描述的依据 |
-| `in` | 分析级必填 | 输入及来源 | 决定依赖边 |
-| `out` | 分析级必填 | 产物、格式、schema | 决定边界与交接契约 |
-| `verify` | 分析级必填 | 怎么判断这步做对了 | 决定该步骤能否自动化 |
-| `human_check` | 否 | 是否需要人工核对 | 天然边界，且不可自动化 |
-| `permissions` | 分析级必填 | 需要的最小权限 | 权限域变化即边界 |
-| `tools` | 否 | 用到的工具 | 工具集差异即边界候选 |
-| `context_cost` | 否 | 该步大致上下文消耗 | 判断单窗口是否放得下 |
-| `duration` | 否 | 大致耗时 | 关键路径与并行度估算 |
+| `id` | Yes | `s1` form, unique within the process | Reference anchor |
+| `title` | Yes | One-line summary | Candidate node name |
+| `actor` | Yes | Who executes: human, tool, model, or external system | `human` becomes a human gate and is excluded from agent split |
+| `action` | Yes | Starts with a verb, describes the concrete action | Basis for the responsibility text |
+| `in` | Required at the analysis level | Inputs and their sources | Defines dependency edges |
+| `out` | Required at the analysis level | Artifacts, formats, schemas | Defines boundaries and handoff contracts |
+| `verify` | Required at the analysis level | How to tell this step was done correctly | Decides whether the step can be automated |
+| `human_check` | No | Whether a human must check the result | A natural boundary, and not automatable |
+| `permissions` | Required at the analysis level | Minimum permissions needed | A permission domain change is a boundary |
+| `tools` | No | Tools used | A tool set difference is a boundary candidate |
+| `context_cost` | No | Rough context consumption for the step | Decides whether one context window holds the step |
+| `duration` | No | Rough duration | Used for the critical path and parallelism estimate |
 
-`actor` 的四种取值决定了后续处理方式：
+The four `actor` values decide how the step is handled later:
 
-| actor | 去向 |
+| actor | Destination |
 |---|---|
-| `human` | 人工 gate，不参与 Agent 分工 |
-| `tool` | 确定性节点，直接调外部命令或脚本 |
-| `llm` | Agent 节点，需要 harness |
-| `external` | 外部系统，需要适配器 |
+| `human` | Human gate, excluded from agent split |
+| `tool` | Deterministic node, calls an external command or script |
+| `llm` | Agent node, needs a harness |
+| `external` | External system, needs an adapter |
 
-### 4.4 三种细化级别
+### 4.4 Three refinement levels
 
-| 级别 | 要求 | 能做什么 |
+| Level | Requirements | What it enables |
 |---|---|---|
-| draft | `id` `title` `actor` `action` | 只能看结构草图 |
-| analyzable | 再加 `in` `out` `verify` `permissions` | 可跑 F-03 的打分与边界提取 |
-| plannable | 再加 `context_cost` `duration` 与偏好 | 可跑 F-04 生成 spec |
+| draft | `id` `title` `actor` `action` | A structural sketch only |
+| analyzable | Plus `in` `out` `verify` `permissions` | F-03 scoring and boundary extraction |
+| plannable | Plus `context_cost` `duration` and preferences | F-04 spec generation |
 
-`quad intake validate` 明确输出当前级别与升到下一级缺什么：
+`quad intake validate` prints the current level and what the next level needs:
 
 ```
 level: analyzable
@@ -116,80 +118,82 @@ blockers for plannable:
   - steps[5].duration: missing (needed for critical path)
 ```
 
-### 4.5 校验规则
+### 4.5 Validation rules
 
-| 级别 | 检查 | 处理 |
+| Level | Checks | Handling |
 |---|---|---|
-| L1 结构 | 必填字段、类型、枚举、id 唯一 | 拒绝，定位到 `steps[i].字段` |
-| L2 引用 | `in` 能追溯到上游 `out` 或全局 `inputs`；schema 文件存在且可解析 | 拒绝 |
-| L3 可分析 | 无环、每条 `out` 有类型、`verify.kind` 与 `actor` 相容 | 降级为 draft 并提示 |
+| L1 structure | Required fields, types, enums, unique ids | Reject, and point to `steps[i].field` |
+| L2 references | `in` traces back to an upstream `out` or a global `inputs` entry. The schema file exists and parses. | Reject |
+| L3 analyzability | No cycles, every `out` has a type, `verify.kind` matches `actor` | Downgrade to draft and explain |
 
-相容性规则举例：`actor: llm` 且 `verify.kind: none` → 警告「该步骤无法判定完成，
-建议补 schema 或转为 human」；这项不拒绝，但会让 F-03 的 D5 维度直接归零。
+An example compatibility rule: `actor: llm` with `verify.kind: none` produces a
+warning. The step has no way to prove completion, so add a schema or mark the
+step as human. The validator does not reject it, but the D5 dimension in F-03
+drops to zero.
 
-### 4.6 与运行时契约的关系
+### 4.6 Relationship to the runtime contract
 
-intake 描述**人现在怎么做这件事**。Agent 之间的交接格式定义在 spec 的节点
-`out` 与 F-06 的交接检查里。字段有映射关系，约束强度不同：
+Intake describes **how a human does the work today**. The handoff format between
+agents lives in the node `out` of the spec and in the handoff checks of F-06.
+The fields map to each other, but the constraints differ:
 
-| intake 字段 | 运行时对应 | 转换规则 |
+| intake field | Runtime counterpart | Conversion rule |
 |---|---|---|
-| `out` | 节点 `out` | 保留 name/format；schema 必须可执行 |
-| `verify` | `validator` | `kind: none` 或 `manual` 不得进入 spec：补校验，或标为人工节点 |
-| `permissions` | `policies` | 只作边界信号，运行时权限另行求交集 |
-| `human_check` | human gate | 转为阻塞式 gate，带超时策略 |
+| `out` | Node `out` | Keep name and format. The schema must be executable. |
+| `verify` | `validator` | `kind: none` or `manual` cannot enter the spec. Add a check or mark the node as human. |
+| `permissions` | `policies` | A boundary signal only. Runtime permissions are intersected separately. |
+| `human_check` | human gate | Becomes a blocking gate with a timeout policy |
 
-映射发生在 F-04 的骨架阶段。把 intake 直接当运行时契约会出两个问题：
+The mapping happens in the F-04 skeleton stage. Treating intake as the runtime
+contract causes two problems:
 
-1. 人的流程允许「凭经验判断」，机器执行必须有可判定的完成条件
-2. intake 里还没有 Agent 的边界，交接双方要等分析之后才确定
+1. A human process permits judgment by experience. A machine run needs a decidable completion condition.
+2. Intake has no agent boundaries yet. The two sides of a handoff exist only after analysis.
 
-交接的完整契约由三部分组成：交付物的形状（schema）、位置与身份（路径 + 内容哈希）、
-验收（validator + 交接检查）。intake 只贡献第一项的一部分。
+The full handoff contract has three parts: the artifact shape (schema), the
+location and identity (path plus content hash), and the acceptance check
+(validator plus handoff check). Intake contributes part of the first item only.
 
-### 4.7 作者流程
+### 4.7 Authoring flow
 
-从零填写的最短路径：
+The shortest path from zero:
 
-1. 先只写 `action`，把步骤列出来（5 步流程约 5 分钟）
-2. 补 `out`：每步产出什么、什么格式。想不出来的步骤通常是 exploratory，先标 `actor: human`
-3. 补 `verify`：怎么确认这步没做错。想了 30 秒想不出来的，写 `manual`
-4. 补 `permissions` 与 `tools`
-5. `quad intake validate`，按提示补到 `analyzable`
+1. Write `action` only, and list the steps (about 5 minutes for a 5-step process)
+2. Add `out`: what each step produces, in which format. A step you cannot describe is usually exploratory, so mark it `actor: human` first.
+3. Add `verify`: how to confirm the step was done correctly. If 30 seconds of thought gives nothing, write `manual`.
+4. Add `permissions` and `tools`
+5. Run `quad intake validate` and fill the gaps up to `analyzable`
 
-建议拿**最近一次真实做完的任务**照着填。凭空回忆会系统性地简化流程，
-漏掉的往往正是最需要自动化的那几步。
+Use **the most recent task you actually finished** as the source. Memory
+simplifies a process systematically, and the steps it drops are often the ones
+that most need automation.
 
-### 4.8 版本与追溯
+### 4.8 Version and traceability
 
-- `metadata.version` 手工递增，配合 git diff 看变更
-- 大改另存文件，不覆盖历史
-- 分析结果记录 intake 的 `sha256`，`analysis.json` 里有 `intake_digest` 字段，
-  保证「这个结论对应哪份输入」可查
+- Increment `metadata.version` by hand. Use git diff to review changes.
+- Save large rewrites to a new file. Do not overwrite history.
+- The analysis result records the intake `sha256`. `analysis.json` carries an
+  `intake_digest` field, so you can always ask which input produced a verdict.
 
-## 5. 失败模式
+## 5. Failure modes
 
-- **intake 造假**：`verify` 一律写 `manual` 掩盖没有验收标准。F-03 会把这类步骤
-  计入「人工兜底率」，比率过高时直接给出警告
-- **过度建模**：把 intake 写成 BPMN，字段越加越多，用户填不动。字段表保持封闭，
-  新字段必须证明它影响某个具体判定
-- **粒度过细**：20+ 步导致边界噪声过多。超过 15 步时提示合并相邻步骤
-- **照抄模板**：`quad intake init` 的示例字段与真实业务不符。示例只用占位符，
-  不放虚构业务内容
-- **与 spec 两套真相**：用户手改 spec 后 intake 没同步。spec 里记录 `intake_digest`，
-  不一致时提示重新生成
+- **Fake intake**: every `verify` says `manual`, which hides the missing acceptance criteria. F-03 counts these steps in a "human fallback rate" and warns when the rate is too high.
+- **Over-modeling**: the intake becomes BPMN and the field list grows until users stop filling it in. Keep the field table closed. A new field must prove which decision it affects.
+- **Too fine-grained**: 20 or more steps create boundary noise. Above 15 steps, suggest merging neighbors.
+- **Copying the template**: the example fields in `quad intake init` do not match the real business. Use placeholders only. Do not put fictional business content in the template.
+- **Two sources of truth with the spec**: a user edits the spec by hand and the intake drifts. The spec records `intake_digest` and warns when the two disagree.
 
-## 6. 验收标准
+## 6. Acceptance criteria
 
-- [ ] 5 步流程从零填到 `analyzable` 用时 ≤ 10 分钟（3 人实测）
-- [ ] L1/L2 错误 100% 定位到 `steps[i].字段`
-- [ ] 三种细化级别的判定与阻塞项输出准确
-- [ ] 同一 intake 的确定性分析结果可复现（`intake_digest` 相同则打分相同）
-- [ ] `actor` 四类在 F-03/F-04 中均有明确去向，无遗漏分支
-- [ ] intake 变更后，能从 `analysis.json` 的 digest 查出对应版本
+- [ ] A 5-step process goes from zero to `analyzable` in 10 minutes or less (tested with 3 people)
+- [ ] All L1 and L2 errors point to `steps[i].field`
+- [ ] The three refinement levels and their blockers are reported correctly
+- [ ] Deterministic analysis is reproducible: the same `intake_digest` gives the same score
+- [ ] All four `actor` values have a defined destination in F-03 and F-04, with no missing branch
+- [ ] After an intake change, the matching version is recoverable from the digest in `analysis.json`
 
-## 7. 开放问题
+## 7. Open questions
 
-- 是否需要领域模板库（货运、审计、内容生产各一套骨架）
-- 是否支持子流程嵌套（`steps[].steps`），当前用平铺 + 命名前缀代替
-- `context_cost` 的用户估算偏差很大，是否改为由 tokenizer 对样本文件实测
+- Whether to ship domain template packs (one skeleton each for freight, audit, and content production)
+- Whether to nest sub-processes (`steps[].steps`). Today we flatten with a name prefix.
+- User estimates of `context_cost` vary widely. Should a tokenizer measure sample files instead?

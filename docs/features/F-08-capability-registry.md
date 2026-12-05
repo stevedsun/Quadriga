@@ -1,38 +1,40 @@
-# F-08 能力注册（Skill 与 MCP）
+# F-08 Capability Registry (Skills and MCP)
 
-> 状态：草案 · 依赖：F-01 · 里程碑：v2
+> Status: Draft · Depends on: F-01 · Milestone: v2
 
-## 1. 问题
+## 1. Problem
 
-多个 Agent 需要共用一部分能力，又必须能各自维护私有能力。如果每个 Agent
-各连各的 MCP、各装各的 skill，会出现三件事：授权面失控、版本漂移、审计无单点。
+Several agents need to share some capabilities, and each agent must also maintain
+private ones. If every agent connects its own MCP servers and installs its own
+skills, three problems appear: an uncontrolled authorization surface, version
+drift, and no single point for audit.
 
-## 2. 目标
+## 2. Goals
 
-- Skill 三层作用域，解析顺序确定，同名冲突显式处理
-- MCP 由控制平面统一代理，避免各子进程直连
-- 版本锁定，可复现
-- 能力按需加载，控制上下文成本
+- Three skill scopes with a fixed resolution order and explicit handling of name conflicts
+- One MCP proxy owned by the control plane, so child processes never connect directly
+- Version pinning for reproducible runs
+- On-demand loading to control context cost
 
-## 3. 非目标
+## 3. Non-goals
 
-- 不做 skill 市场（v3 再议）
-- 不做 MCP server 的实现，只做接入与治理
-- 不保证所有 skill 对所有后端可用
+- No skill marketplace (revisit in v3)
+- No MCP server implementation. This feature connects and governs them.
+- No promise that every skill works on every backend
 
-## 4. 设计
+## 4. Design
 
-### 4.1 Skill 作用域
+### 4.1 Skill scopes
 
-| 层 | 位置 | 生命周期 | 典型用途 |
+| Layer | Location | Lifetime | Typical use |
 |---|---|---|---|
-| private | `agents/<name>/skills/` | 随 Agent 定义 | 该角色的专门流程 |
-| team | `<project>/.quadriga/skills/` | 随项目 | 项目内共享约定 |
-| global | `~/.quadriga/skills/` | 跨项目 | 个人常用能力 |
+| private | `agents/<name>/skills/` | Follows the agent definition | A process specific to that role |
+| team | `<project>/.quadriga/skills/` | Follows the project | Conventions shared inside a project |
+| global | `~/.quadriga/skills/` | Across projects | Capabilities one person uses often |
 
-解析顺序：`private → team → global`，命中即停。
+Resolution order is `private → team → global`. The first match wins.
 
-同名策略必须显式声明，默认 `reject`：
+A name collision policy must be explicit. The default is `reject`:
 
 ```yaml
 skills:
@@ -40,27 +42,28 @@ skills:
   list: [team/excel-parse]
 ```
 
-| 模式 | 行为 |
+| Mode | Behavior |
 |---|---|
-| reject（默认）| 同名出现在多个层级即报错，要求用户消歧 |
-| replace | 高层完全覆盖低层 |
-| extend | 高层在前、低层在后拼接，存在冲突指令时告警 |
+| reject (default) | The same name in several layers is an error. The user must disambiguate. |
+| replace | The higher layer fully replaces the lower one |
+| extend | Concatenate higher first, then lower. Warn when instructions conflict. |
 
-默认拒绝的理由：静默覆盖是这类系统最难排查的一类问题。
+Why reject by default: silent replacement is the hardest class of problem to
+diagnose in a system like this.
 
-### 4.2 加载与披露
+### 4.2 Loading and disclosure
 
-两级加载：
+Two-stage loading:
 
-1. **索引**：只注入 name + description + 触发条件，进 system prompt
-2. **正文**：命中触发条件后按需读取
+1. **Index**: inject only name, description, and trigger conditions into the system prompt
+2. **Body**: read on demand after a trigger condition matches
 
-索引体积目标 < 4KB，超出时按使用频次裁剪并告警。
+The index targets a size below 4KB. Above that, trim by usage frequency and warn.
 
-Skill 是文件，不是代码：Markdown + 可选的脚本目录。脚本通过进程调用，
-不在控制平面内执行。
+A skill is a file, not code: Markdown plus an optional script directory. Scripts
+run as separate processes and never inside the control plane.
 
-### 4.3 MCP 代理
+### 4.3 MCP proxy
 
 ```yaml
 mcp:
@@ -73,59 +76,62 @@ mcp:
       rate_limit: 30/m
 ```
 
-控制平面持有连接，Agent 通过控制平面发起的工具调用间接使用：
+The control plane holds the connection. An agent uses the server indirectly
+through a tool call that the control plane forwards:
 
 ```
-Agent 进程 ──tool.call──▶ 控制平面 ──▶ MCP Server
-                            │
-                            ├─ 工具白名单校验（按 agent）
-                            ├─ 限流
-                            ├─ 审计日志（谁、何时、参数摘要）
-                            └─ 结果裁剪与截断
+Agent process ──tool.call──▶ Control plane ──▶ MCP Server
+                               │
+                               ├─ tool allowlist check (per agent)
+                               ├─ rate limit
+                               ├─ audit log (who, when, argument summary)
+                               └─ result trimming and truncation
 ```
 
-好处是授权、限流、审计都有单点。代价是控制平面成为转发瓶颈，
-用并发转发与流式透传缓解。
+The benefit is a single point for authorization, rate limiting, and audit. The
+cost is that the control plane becomes a forwarding bottleneck. Concurrent
+forwarding and streaming passthrough mitigate it.
 
-### 4.4 版本锁定
+### 4.4 Version pinning
 
-`quadriga.lock` 固定：
+`quadriga.lock` fixes:
 
-- 每个 skill 的内容哈希
-- 每个 MCP server 的版本与工具清单哈希
-- 适配器版本
+- The content hash of every skill
+- The version and tool-list hash of every MCP server
+- The adapter versions
 
-`quad validate --frozen` 时锁文件与 spec 不一致即失败。这让一次 run 的关键依赖
-可复现，也避免上游 skill 静默变更导致行为漂移。
+With `quad validate --frozen`, a lock file that disagrees with the spec fails the
+check. This makes the key dependencies of a run reproducible, and it prevents a
+silent upstream skill change from altering behavior.
 
-### 4.5 能力与 Agent 的匹配
+### 4.5 Matching capabilities to agents
 
-Agent 声明需要的工具与 skill，准入阶段检查：
+An agent declares the tools and skills it needs. Admission checks them:
 
-- 引用的 skill 能解析到且版本满足
-- 引用的 MCP 工具在该 agent 的 allowlist 内
-- 适配器能力足以承载（例如需要 tool_allowlist 的 agent 不能接只有文件访问的后端）
+- Every referenced skill resolves, and its version satisfies the request
+- Every referenced MCP tool is in that agent's allowlist
+- The adapter capability is sufficient. For example, an agent that needs `tool_allowlist` cannot use a backend that only offers file access.
 
-不满足的检查在调度前拒绝，不进入执行。
+A failed check rejects the node before scheduling. The node never runs.
 
-## 5. 失败模式
+## 5. Failure modes
 
-- **Skill 膨胀**：全局库越来越大，索引超预算。定期清理 + 使用频次统计
-- **MCP 单点故障**：控制平面转发挂了所有 Agent 都挂。超时、熔断、失败降级为「工具不可用」
-- **凭据泄漏**：Agent 进程能读到 secrets。凭据只在控制平面持有，注入发生在调用瞬间
-- **版本漂移**：团队共享 skill 被改动，历史 run 无法复现。靠 lock 文件与内容哈希
-- **工具描述注入**：MCP server 返回的工具描述可能包含恶意指令。工具描述进上下文前做来源标记
+- **Skill bloat**: the global library grows until the index exceeds its budget. Clean up periodically and track usage frequency.
+- **MCP single point of failure**: if the control-plane forwarder dies, every agent dies with it. Add timeouts, a circuit breaker, and degradation to "tool unavailable".
+- **Credential leak**: an agent process can read secrets. Keep credentials in the control plane only, and inject them at the moment of the call.
+- **Version drift**: a team skill changes and old runs cannot reproduce. Rely on the lock file and content hashes.
+- **Tool description injection**: an MCP server can return a tool description with malicious instructions. Mark the source before the description enters the context.
 
-## 6. 验收标准
+## 6. Acceptance criteria
 
-- [ ] 三层同名默认报错，三种模式行为有单测
-- [ ] 所有 MCP 调用有审计记录，可追溯到 agent 与 run
-- [ ] 索引体积超限时告警并给出裁剪建议
-- [ ] `--frozen` 能检出任意 skill 内容变更
-- [ ] Agent 进程无法直接读取 secrets（用进程环境检查验证）
+- [ ] A name in three layers is an error by default. All three modes have unit tests.
+- [ ] Every MCP call has an audit record traceable to an agent and a run
+- [ ] An oversized index warns and suggests what to trim
+- [ ] `--frozen` detects any change to a skill's content
+- [ ] An agent process cannot read secrets directly (verified with a process environment check)
 
-## 7. 开放问题
+## 7. Open questions
 
-- Skill 之间是否允许声明依赖，形成组合
-- 是否需要「能力评分」：同一能力多个实现时的自动选择
-- MCP 代理的流式透传在 stdio 传输下的实现方式
+- Whether skills may declare dependencies on each other and compose
+- Whether a capability score should pick automatically between several implementations of one capability
+- How to implement MCP streaming passthrough over stdio transport
