@@ -124,13 +124,15 @@ func TestExplainValidSpec(t *testing.T) {
 // spec-side failure instead: no intake file is a usage problem, not a stub.
 func TestNotImplementedStubs(t *testing.T) {
 	t.Chdir(t.TempDir())
-	for _, cmd := range []string{"plan", "run", "status", "logs", "verify", "memory", "skill"} {
+	for _, cmd := range []string{"run", "status", "logs", "verify", "memory", "skill"} {
 		if code := run([]string{cmd}); code != exitNotImplemented {
 			t.Errorf("%s exit = %d, want %d", cmd, code, exitNotImplemented)
 		}
 	}
-	if code := run([]string{"analyze"}); code != exitSpecInvalid {
-		t.Errorf("analyze without an intake exit = %d, want %d (implemented; the missing file is a spec problem)", code, exitSpecInvalid)
+	for _, cmd := range []string{"analyze", "plan"} {
+		if code := run([]string{cmd}); code != exitSpecInvalid {
+			t.Errorf("%s without an intake exit = %d, want %d (implemented; the missing file is a spec problem)", cmd, code, exitSpecInvalid)
+		}
 	}
 }
 

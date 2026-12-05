@@ -8,7 +8,6 @@ import (
 // notImplemented maps each planned command to the feature that owns it. The
 // F-01 CLI surface is complete from day one; commands land feature by feature.
 var notImplemented = map[string]string{
-	"plan":   "F-04 (harness planning)",
 	"run":    "F-05 (orchestration runtime)",
 	"status": "F-05 (orchestration runtime)",
 	"logs":   "F-10 (observability and run records)",
