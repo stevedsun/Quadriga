@@ -1,11 +1,12 @@
 ---
 id: BUG-19
 kind: bug
-status: open
+status: fixed
 severity: low
 area: core/spec/analysis
 found_in: fd7dd96
 feature: F-03
+verify: go test ./core/spec/analysis ./core/spec/intake -run 'TestD2ZeroDurationsFallBackToStepCount|TestL1Rejects'
 ---
 # BUG-19 D2 Reports NaN When Every Duration Is Zero
 
@@ -72,10 +73,14 @@ if p.crit <= 0 {
 }
 ```
 
-The better root fix is to reject a non-positive `duration` in intake L2, since
-a zero duration is a meaningless estimate and the same value also feeds the
-critical path. Do both: validation stops new files, the guard handles files
-already written.
+The better root fix is to reject a non-positive `duration` in intake
+validation, since a zero duration is a meaningless estimate and the same value
+also feeds the critical path. Do both: validation stops new files, the guard
+handles files already written.
+
+The rejection landed in L1, next to the existing duration format check, not
+in L2 as first proposed: L2 resolves references, and a meaningless value is a
+malformed value — the same check that rejects `5 minuten` rejects `0s`.
 
 ## 6. Test to add
 
@@ -86,7 +91,7 @@ a field path, if that direction is chosen.
 
 ## 7. Acceptance criteria
 
-- [ ] No evidence string can contain `NaN`
-- [ ] A zero critical path falls back to the step-count estimate or is rejected
-- [ ] The D2 score for all-zero durations equals the score for any other uniform
-      duration set
+- [x] No evidence string can contain `NaN` <!-- verify: go test ./core/spec/analysis -run TestD2ZeroDurationsFallBackToStepCount -->
+- [x] A zero critical path falls back to the step-count estimate or is rejected <!-- verify: go test ./core/spec/analysis ./core/spec/intake -run 'TestD2ZeroDurationsFallBackToStepCount|TestL1Rejects' -->
+- [x] The D2 score for all-zero durations equals the score for any other uniform
+      duration set <!-- verify: go test ./core/spec/analysis -run TestD2ZeroDurationsFallBackToStepCount -->

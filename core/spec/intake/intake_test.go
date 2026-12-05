@@ -211,6 +211,12 @@ func TestL1Rejects(t *testing.T) {
 			"  - {id: s1, title: T, actor: human, action: Do, context_cost: soon}\n", "steps[0].context_cost"},
 		{"bad duration", header + "steps:\n" +
 			"  - {id: s1, title: T, actor: human, action: Do, duration: 5 minuten}\n", "steps[0].duration"},
+		// BUG-19: a zero or negative duration is a meaningless estimate and
+		// also zeroes the critical path.
+		{"zero duration", header + "steps:\n" +
+			"  - {id: s1, title: T, actor: human, action: Do, duration: 0s}\n", "steps[0].duration"},
+		{"negative duration", header + "steps:\n" +
+			"  - {id: s1, title: T, actor: human, action: Do, duration: -5m}\n", "steps[0].duration"},
 		{"bad permission", header + "steps:\n" +
 			"  - {id: s1, title: T, actor: human, action: Do, permissions: [\"read everything\"]}\n",
 			"steps[0].permissions[0]"},

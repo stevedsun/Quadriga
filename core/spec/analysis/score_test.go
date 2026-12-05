@@ -1,6 +1,7 @@
 package analysis
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -585,12 +586,14 @@ func TestMinimalSplit(t *testing.T) {
 	if len(s.Agents) != 2 {
 		t.Fatalf("split agents = %q, want two segments", s.Agents)
 	}
-	// The strongest boundary in the fixture is after s2 ([R1 R2 R3]).
-	if !strings.Contains(s.Note, "after s2") {
-		t.Errorf("split note = %q, want the cut after s2 (the strongest boundary)", s.Note)
+	// The strongest boundaries in the fixture are after s1 and after s2
+	// (both [R1 R2 R3]: the schema change makes both cuts contract changes).
+	// Ties go to the earliest, so the cut falls after s1.
+	if !strings.Contains(s.Note, "after s1") {
+		t.Errorf("split note = %q, want the cut after s1 (earliest of the strongest boundaries)", s.Note)
 	}
 	if !strings.Contains(s.Note, "1 artifact handoffs") {
-		t.Errorf("split note = %q, want the flags artifact counted as the one handoff", s.Note)
+		t.Errorf("split note = %q, want the rows artifact counted as the one handoff", s.Note)
 	}
 }
 
@@ -611,5 +614,200 @@ func TestParseCost(t *testing.T) {
 		if got := parseCost(tc.in); got != tc.want {
 			t.Errorf("parseCost(%q) = %g, want %g", tc.in, got, tc.want)
 		}
+	}
+}
+
+// ---------------------------------------------------------------------------
+// BUG-19: every duration zero must not print NaN; the estimate falls back to
+// the step count and says so.
+// ---------------------------------------------------------------------------
+
+// d2Durations is a two-step chain whose every step declares a duration; %s
+// fills both.
+const d2Durations = `
+apiVersion: quadriga/v1
+kind: Intake
+metadata: {name: t}
+steps:
+  - id: s1
+    title: First
+    actor: tool
+    action: Do the first part
+    in: [{name: src}]
+    out: [{name: a1, type: json, schema: schemas/a1.json}]
+    verify: {kind: schema, ref: schemas/a1.json}
+    permissions: [fs:read]
+    tools: [python]
+    duration: %s
+  - id: s2
+    title: Second
+    actor: tool
+    action: Do the second part
+    in: [{name: a1}]
+    out: [{name: a2, type: json, schema: schemas/a2.json}]
+    verify: {kind: schema, ref: schemas/a2.json}
+    permissions: [fs:read]
+    tools: [python]
+    duration: %s
+`
+
+// TestD2ZeroDurationsFallBackToStepCount: every duration zero must not print
+// NaN; the estimate falls back to the step count and says so, and the score
+// matches any other uniform duration set.
+func TestD2ZeroDurationsFallBackToStepCount(t *testing.T) {
+	r := analyze(t, fmt.Sprintf(d2Durations, "0s", "0s"))
+	var d2 *Dimension
+	for i := range r.Dimensions {
+		if r.Dimensions[i].Key == "D2" {
+			d2 = &r.Dimensions[i]
+		}
+	}
+	if d2 == nil {
+		t.Fatal("no D2 dimension")
+	}
+	for _, ev := range d2.Evidence {
+		if strings.Contains(ev, "NaN") {
+			t.Errorf("D2 evidence = %q: a zero critical path must fall back to the step-count estimate, not print NaN", ev)
+		}
+	}
+	var namesEstimate bool
+	for _, ev := range d2.Evidence {
+		if strings.Contains(ev, "step-count estimate") {
+			namesEstimate = true
+		}
+	}
+	if !namesEstimate {
+		t.Errorf("D2 evidence = %q, want the step-count estimate named as the one used", d2.Evidence)
+	}
+	// The score for all-zero durations equals the score for a uniform set.
+	uniform := analyze(t, fmt.Sprintf(d2Durations, "5m", "5m"))
+	var d2Uniform *Dimension
+	for i := range uniform.Dimensions {
+		if uniform.Dimensions[i].Key == "D2" {
+			d2Uniform = &uniform.Dimensions[i]
+		}
+	}
+	if d2.Score != d2Uniform.Score {
+		t.Errorf("D2 score for zero durations = %d, want %d (the uniform-duration score)", d2.Score, d2Uniform.Score)
+	}
+}
+
+// ---------------------------------------------------------------------------
+// BUG-18: the minimal split must never place a producer after its consumer.
+// ---------------------------------------------------------------------------
+
+// TestMinimalSplitRejectsIllegalCut: a reversed pair whose single boundary
+// is illegal produces no split, not a deadlocking one.
+func TestMinimalSplitRejectsIllegalCut(t *testing.T) {
+	r := analyze(t, reversedPair)
+	if len(r.Boundaries) == 0 {
+		t.Fatal("fixture produces no boundaries; R1-R3 must fire")
+	}
+	if len(r.MinimalSplit) != 0 {
+		s := r.MinimalSplit[0]
+		t.Errorf("minimal split = %+v: the only cut places the consumer before its producer", s)
+	}
+}
+
+// TestMinimalSplitFallsBackToLegalCut: the strongest boundary is illegal, so
+// the split falls back to the next strongest legal cut.
+func TestMinimalSplitFallsBackToLegalCut(t *testing.T) {
+	src := `
+apiVersion: quadriga/v1
+kind: Intake
+metadata: {name: t}
+inputs: [{name: src}]
+steps:
+  - id: consume
+    title: Consume the records
+    actor: tool
+    action: Read the records and summarize them
+    in: [{name: rows}]
+    out: [{name: c1, type: json, schema: schemas/c1.json}]
+    verify: {kind: none}
+    permissions: [fs:read]
+    tools: [python]
+    context_cost: 1k
+  - id: produce
+    title: Produce the records
+    actor: tool
+    action: Build the records from the source
+    in: [{name: src}]
+    out: [{name: rows, type: json, schema: schemas/rows.json}]
+    verify: {kind: schema, ref: schemas/rows.json}
+    permissions: [net:https]
+    tools: [node]
+  - id: reader
+    title: Read the records again
+    actor: tool
+    action: Read the records once more
+    in: [{name: rows}]
+    out: [{name: u1, type: json, schema: schemas/u1.json}]
+    verify: {kind: schema, ref: schemas/u1.json}
+    permissions: [fs:read]
+    tools: [python]
+`
+	r := analyze(t, src)
+	// The boundary after consume is the strongest (R1 R2 R3 R7) but its cut
+	// is illegal: consume, on the left, consumes from produce, on the right.
+	if len(r.MinimalSplit) != 1 {
+		t.Fatalf("minimal split = %+v, want exactly one: the legal cut after produce", r.MinimalSplit)
+	}
+	s := r.MinimalSplit[0]
+	if !strings.Contains(s.Note, "after produce") {
+		t.Errorf("split note = %q, want the legal cut after produce, not the illegal one after consume", s.Note)
+	}
+	if len(s.Agents) != 2 || s.Agents[0] != "consume-produce" || s.Agents[1] != "reader" {
+		t.Errorf("split agents = %q, want [consume-produce reader]", s.Agents)
+	}
+}
+
+// TestMinimalSplitCountsEveryCrossingEdge: the handoff note counts every
+// artifact edge that crosses the cut, in either direction.
+func TestMinimalSplitCountsEveryCrossingEdge(t *testing.T) {
+	src := `
+apiVersion: quadriga/v1
+kind: Intake
+metadata: {name: t}
+steps:
+  - id: s1
+    title: First
+    actor: tool
+    action: Do the first part
+    in: [{name: src}]
+    out: [{name: a1, type: json, schema: schemas/a1.json}]
+    verify: {kind: schema, ref: schemas/a1.json}
+    permissions: [fs:read]
+    tools: [python]
+    context_cost: 1k
+  - id: s2
+    title: Second
+    actor: tool
+    action: Do the second part
+    in: [{name: a1}]
+    out: [{name: a2, type: json, schema: schemas/a2.json}]
+    verify: {kind: schema, ref: schemas/a2.json}
+    permissions: [fs:read]
+    tools: [python]
+  - id: s3
+    title: Third
+    actor: tool
+    action: Combine both parts
+    in: [{name: a1}, {name: a2}]
+    out: [{name: a3, type: md}]
+    verify: {kind: test, ref: checks/a3_test.py}
+    permissions: [net:https]
+    tools: [node]
+`
+	r := analyze(t, src)
+	if len(r.MinimalSplit) != 1 {
+		t.Fatalf("minimal split = %+v, want exactly one", r.MinimalSplit)
+	}
+	s := r.MinimalSplit[0]
+	if !strings.Contains(s.Note, "after s2") {
+		t.Errorf("split note = %q, want the cut after s2 (the only boundary)", s.Note)
+	}
+	if !strings.Contains(s.Note, "2 artifact handoffs") {
+		t.Errorf("split note = %q, want both crossing edges counted (a1 and a2)", s.Note)
 	}
 }
