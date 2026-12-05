@@ -1,7 +1,7 @@
 ---
 id: F-04
 kind: feature
-status: draft
+status: implemented
 depends_on: [F-01, F-02, F-03]
 milestone: v1
 ---
@@ -52,11 +52,33 @@ F-02 intake + F-03 analysis report
 
 **Stage ① does not call a model.** Boundaries come from the F-03 rule output.
 Dependencies come from intake `in` and `out`. Validators map directly. This part
-is reproducible and testable.
+is reproducible and testable. `quad plan` requires the plannable intake level:
+context_cost and duration estimates are budget inputs, and a skeleton that
+guessed them would be fiction.
 
 **Stage ② fills structural slots only.** The input is the skeleton plus a list of
 constraints. The output is constrained JSON. The model may not add nodes, add
-permissions, or change the graph.
+permissions, or change the graph. There is no built-in model (a global
+non-goal): the completion arrives as a JSON file through
+`quad plan --suggestions <file>`, produced by any model the user chooses —
+the constraint layer, not the model's good behavior, is what makes this safe.
+A pluggable planning-model connection is deferred (B-07).
+
+The skeleton's mapping rules, each traceable to a source step:
+
+| Intake | Plan |
+|---|---|
+| boundary R1–R7 after step i | node cut between i and i+1 |
+| `actor: human` or `human_check: true` | human gate: no node; its consumed outputs become **required** workflow inputs (the run waits for the person) |
+| step `out` | node artifact; `verify: schema` → schema ref, `verify: test` → validator ref |
+| artifact flow | needs edge plus a `$nodes` reference; global inputs and gate artifacts reference `$inputs` |
+| step permissions | `policies.permissions`: default is the intersection, max the union — nothing invented |
+| context_cost, duration, tools | budget floor: max(one window, 2× declared context), the summed durations, the tool count |
+
+Ids follow the shared spec grammar. An intake name outside it (an underscore,
+say) is adapted and every adaptation is listed in `plan.json` and
+`rationale.md`. The skeleton chooses no harness: every agent carries a
+placeholder adapter until stage ② or an override names one.
 
 ### 4.2 Hard constraints on model completion
 
@@ -69,24 +91,36 @@ permissions, or change the graph.
 | Budget must not fall below the skeleton estimate's lower bound | Raise it to the bound |
 
 A rejection records a `plan.rejected` event. The user can see what the model tried
-to do and why the layer stopped it.
+to do and why the layer stopped it. Two details the table implies:
+
+- Merging two nodes with a human step *between* them crosses R6 the same way a
+  named R6 boundary does — swallowing a checkpoint is the defect R6 exists for.
+- The capability registry is F-08 and does not exist yet, so today every tool
+  or skill suggestion is unresolved by construction and stays out of the spec.
+
+An override merge across R2 or R6 is refused without `--force`; with `--force`
+it applies and lands in the audit list. Merging also re-runs the F-03 veto
+rules; both nodes must survive them or the merge is rejected as a suggestion.
 
 ### 4.3 Attaching rationale
 
-Each generated field can carry `because`:
+The F-01 spec schema is closed: `workflow.yaml` carries contract fields only.
+Rationale therefore travels beside the spec, in `plan.json` (for machines) and
+`rationale.md` (for humans):
 
-```yaml
-agents:
-  - name: extractor
-    responsibilities: Extract structured rows from the source data
-    because: [s1, s2]          # source step ids
-    skills: [team/excel-parse]
-    because: [s1]
+```json
+{"nodes": [{
+  "id": "extractor",
+  "steps": ["s1", "s2"],
+  "responsibilities": "Extract structured rows from the source data",
+  "in": [{"arg": "rows", "ref": "$nodes.reader.out.raw-rows", "from_step": "s1"}]
+}]}
 ```
 
-The rationale does not affect execution. It supports review and later
-re-planning. When rendered as a table, group it by source step. The user can then
-check in one pass why a step became this agent.
+`steps` is the node's `because`; every edge carries the producing step in
+`from_step`. When `rationale.md` is rendered, the agents are grouped by source
+step, so the user can check in one pass why a step became this agent. The
+rationale does not affect execution. It supports review and later re-planning.
 
 ### 4.4 User overrides
 
@@ -107,11 +141,13 @@ Rules: an override always wins. When an override conflicts with a suggestion, th
 tool prints an `override_conflict` warning. It does not accept the override
 silently. A merge re-runs F-01 validation and the F-03 hard vetoes. A user who
 forces a merge across an R2 boundary needs `--force`, and the merge goes into the
-audit log.
+audit log. A drop that would break other nodes' references is refused and names
+the consumers; the user decides what happens to them, the tool does not guess.
+Skills are recorded on the plan and stay out of the spec until F-08 lands.
 
 ### 4.5 Output
 
-One directory, easy to diff and review:
+One directory, easy to diff and review — `--out`, default `plan/`:
 
 ```
 <out>/
@@ -120,6 +156,11 @@ One directory, easy to diff and review:
   analysis.json         # raw F-03 output
   plan.json             # for machines: skeleton, suggestions, rejected suggestions
 ```
+
+The plan never overwrites a previous one silently: a second run into the same
+directory needs `--overwrite` or a new `--out`. Nothing is written before the
+deterministic re-check passes — a spec that fails `quad validate --strict`
+does not reach the disk.
 
 ## 5. Failure modes
 
@@ -130,13 +171,14 @@ One directory, easy to diff and review:
 
 ## 6. Acceptance criteria
 
-- [ ] The skeleton is byte-identical for the same intake (the model part is excluded from the comparison)
-- [ ] Every permission-violating suggestion is rejected, with a matching event
-- [ ] 100% of generated results pass `quad validate --strict`
-- [ ] Rationale covers at least 90% of agents and edges
-- [ ] After a user override, every conflict produces a warning
+- [x] The skeleton is byte-identical for the same intake (the model part is excluded from the comparison) <!-- verify: go test ./core/spec/planning -run TestSkeletonDeterministic -->
+- [x] Every permission-violating suggestion is rejected, with a matching event <!-- verify: go test ./core/spec/planning -run TestPermissionViolationRejected -->
+- [x] 100% of generated results pass `quad validate --strict` <!-- verify: go test ./cmd/quad -run TestPlanWritesOutputDir -->
+- [x] Rationale covers at least 90% of agents and edges <!-- verify: go test ./core/spec/planning -run TestRationaleCoverage -->
+- [x] After a user override, every conflict produces a warning <!-- verify: go test ./core/spec/planning -run TestOverrideConflictWarning -->
 
 ## 7. Open questions
 
-- Whether to diff successive plans and explain the change
-- Whether the model vendor is configurable, or fixed to one model for stable output style
+Both questions that were open here moved to the backlog with their trigger
+conditions: plan-to-plan diffing (B-06) and a configurable planning model
+(B-07). This section keeps only items under active work; there are none.

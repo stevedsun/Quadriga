@@ -57,7 +57,9 @@ func run(args []string) int {
 		return cmdIntake(globals, args)
 	case "analyze":
 		return cmdAnalyze(globals, args)
-	case "plan", "run", "status", "logs", "verify", "memory", "skill":
+	case "plan":
+		return cmdPlan(globals, args)
+	case "run", "status", "logs", "verify", "memory", "skill":
 		return cmdNotImplemented(globals, cmd, args)
 	case "help", "--help", "-h":
 		usage(os.Stdout)
@@ -94,7 +96,10 @@ Commands:
   intake diff <a> <b>   Compare two intake versions
   analyze              Suitability verdict, boundaries, and blockers on an
                        intake (F-03); writes analysis.json
-  plan                 Synthesize a spec from a process (F-04, not yet implemented)
+  plan                 Synthesize a spec from an intake (F-04): skeleton,
+                       constrained suggestions, overrides, re-check; writes
+                       workflow.yaml, rationale.md, analysis.json, plan.json
+                       into --out (default plan/)
   run                  Schedule and execute (F-05, not yet implemented)
   status               Node status table for the current run (F-05)
   logs --node          Node events and output (F-10)
