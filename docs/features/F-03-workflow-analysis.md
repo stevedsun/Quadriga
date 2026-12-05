@@ -1,7 +1,7 @@
 ---
 id: F-03
 kind: feature
-status: draft
+status: implemented
 depends_on: [F-01, F-02]
 milestone: v1
 ---
@@ -57,6 +57,25 @@ without acceptance criteria is more dangerous than no score.
 The rules produce **candidate boundaries** only. They do not create roles.
 Merging adjacent candidates is the job of F-04.
 
+Deterministic readings, so two analysts see the same candidates:
+
+- A boundary sits between two adjacent steps and is named by the step after
+  which it falls (`after: s2`).
+- R1 compares the set of `out` contracts (`type/format`) of the two steps.
+- R2 compares permission domains (the part before the colon, `fs` in `fs:read`).
+- R3 requires both tool sets non-empty; two empty tool lists are not a
+  capability difference.
+- R4 walks the dependency graph transitively: the next step must not depend
+  on the current one by any path.
+- R5 uses one window budget of 200k tokens (`WindowBudget`, a constant, not a
+  configuration: two analysts must score the same process identically). It
+  fires once, at the first boundary where the accumulated `context_cost`
+  crosses 70%; every later boundary would also cross it, and repeating the
+  rule adds noise, not information.
+- R6 fires after a step with `human_check: true`.
+- R7 counts a missing `verify` and `verify.kind: none` alike: neither is a
+  decidable node.
+
 ### 4.3 Suitability scoring
 
 Six dimensions, each scored 0 to 2:
@@ -70,11 +89,34 @@ Six dimensions, each scored 0 to 2:
 | D5 Acceptance determinism | No machine check | Some steps have a validator | Every step has a validator |
 | D6 Scale | One step is enough | 3 to 5 steps | More than 5 steps, and one window does not hold them |
 
+Human gates (`actor: human`) are excluded from the agent split, so they do
+not score D1, D3, and D5: a gate is not split candidate work.
+
+Deterministic readings of the bands:
+
+- D1/D5: "acceptance criteria" means `verify.kind: schema` or `test`.
+- D2: work is the sum of `duration` when every step declares one, otherwise
+  the step count; the critical path is the longest dependency chain under
+  the same estimate. The evidence names which estimate produced the number.
+  A dependency cycle makes D2 zero with an explicit "not estimable" note.
+- D3: 2 requires two steps sharing no permission domain and no tool; a
+  uniform process is 0; everything else is 1.
+- D4: a handoff is one step-to-step edge; global inputs are not handoffs.
+  2 when every handoff artifact carries a schema, 0 when one carries no
+  declared type (the whole context must travel), 1 between.
+- D6: the window is the same 200k budget as R5; missing `context_cost`
+  counts as zero and the evidence says how many were missing.
+
 Weighted score:
 
 ```
 score = 1.5*D1 + 1.2*D2 + 1.0*D3 + 1.0*D4 + 1.5*D5 + 0.8*D6   # maximum 14.0
 ```
+
+The score is rounded to one decimal, so the printed number is exactly what a
+user recomputes by hand. The weight vector is versioned (`weight_version:
+f03-w1` in the output): recalibrating on an evaluation set changes the
+version, and old verdicts stay explainable.
 
 | Range | Verdict |
 |---|---|
@@ -86,38 +128,74 @@ Hard vetoes, which override the score:
 
 - `D5 = 0` and `D1 < 2` → not suitable for automation. Add acceptance criteria first.
 - `D2 = 0` and `D3 = 0` → a single agent is enough. A split only adds coordination cost.
-- A `human_check` exists but no blocking mechanism exists → solve human intervention before orchestration.
+
+The first veto wins when both trip. The human condition — a `human_check`
+step with no blocking mechanism yet — is not a verdict override: it is
+reported per step in `blockers`, because the blocking mechanism is a runtime
+concern of F-05, not a property of the process description.
 
 ### 4.4 Output
 
+`quad analyze [--explain-score]` runs the analysis on the intake file
+(`--file`, default `intake.yaml`). The verdict is written to `analysis.json`
+next to the intake file, so a verdict always traces back to the exact intake
+version (F-02 4.8: `intake_digest` is part of the output). `--json` prints the
+same object to stdout. Every verdict is an answer, not an error: the exit
+code is 0 whatever the verdict says. Below `analyzable` the command refuses
+to run, prints the level blockers, and exits 1.
+
 ```json
 {
-  "verdict": "multi_agent_recommended",
-  "score": 10.4,
-  "dimensions": {"D1": 2, "D2": 1, "D3": 2, "D4": 2, "D5": 1, "D6": 2},
+  "verdict": "split_possible",
+  "score": 8.8,
+  "max_score": 14.0,
+  "weight_version": "f03-w1",
+  "intake_digest": "sha256:60c574...",
+  "dimensions": [
+    {"key": "D1", "name": "decomposability", "score": 2, "weight": 1.5,
+     "evidence": ["every machine-executed step (s1, s2, s3) produces an artifact with a schema or test check"]}
+  ],
   "boundaries": [
-    {"after": "s1", "rules": ["R1", "R2"], "evidence": ["schema: rows→confirmed", "fs:read → none"]}
+    {"after": "s2", "rules": ["R1"], "evidence": ["out contracts differ: {json} -> {md}"]}
   ],
   "minimal_split": [
-    {"agents": ["extractor", "auditor"], "note": "only one file handoff between the two segments"}
+    {"agents": ["s1-s2", "s3-s4"],
+     "note": "1 artifact handoffs across the cut; strongest boundary after s2 (R1)"}
   ],
   "blockers": [
-    {"step": "s2", "issue": "no_validator", "advice": "add a schema check or keep a human review"}
+    {"step": "s4", "issue": "human_gate", "advice": "solve human intervention before orchestration"}
   ],
-  "antipattern_hits": ["strong_sequential_dependency"]
+  "antipattern_hits": ["strong_sequential_dependency"],
+  "review": {
+    "redundant_steps": [],
+    "missing_acceptance": {"steps": [], "share": 0},
+    "work_for_human": [{"step": "s4", "reason": "actor: human — a gate, excluded from the agent split"}]
+  }
 }
 ```
 
-`--explain-score` prints evidence for each dimension, so a user can challenge a
-specific rule.
+The verdict values are `multi_agent_recommended`, `split_possible`,
+`single_agent_enough`, and `not_suitable_for_automation` (the hard veto).
+`minimal_split` names each segment by its step span (`s1-s2`) and cuts at the
+strongest candidate boundary, with the artifact handoff count the cut buys.
+
+`--explain-score` prints the evidence behind each dimension and each boundary
+in the human output; the JSON output carries the evidence always.
 
 ### 4.5 Process review (reported in parallel)
 
 Beyond the score, report three classes of problem:
 
-- **Redundant steps**: the artifact is fully covered by a later step
-- **Missing acceptance**: the list of steps without a validator, and their share of the total
-- **Work for a human**: steps with vague criteria, irreversible consequences, or a need for external negotiation
+- **Redundant steps**: every `out` of the earlier step also appears in a later
+  step's `out` list
+- **Missing acceptance**: machine-executed steps without a validator, and
+  their share of the total
+- **Work for a human**: steps with `actor: human`, `human_check: true`, or
+  `verify.kind: manual` on a machine step
+
+Only machine-detectable markers are listed. Irreversible consequences and
+external negotiation stay with the human reader; a marker that cannot be
+traced to a field would be a guess dressed as a finding.
 
 ## 5. Failure modes
 
@@ -128,13 +206,20 @@ Beyond the score, report three classes of problem:
 
 ## 6. Acceptance criteria
 
-- [ ] On 20 labeled samples, the three-way verdict agrees with human judgment at 80% or better
-- [ ] Every verdict prints a complete evidence chain, with no empty fields
-- [ ] The hard veto rules have unit tests that cover every combination
-- [ ] The scoring function is pure, has no I/O, and is unit-testable
+- [ ] On 20 labeled samples, the three-way verdict agrees with human judgment at 80% or better <!-- verify: none -->
+- [x] Every verdict prints a complete evidence chain, with no empty fields <!-- verify: go test ./core/spec/analysis -run TestEvidenceChainComplete -->
+- [x] The hard veto rules have unit tests that cover every combination <!-- verify: go test ./core/spec/analysis -run 'TestVetoCoversEveryCombination|TestHardVetoEndToEnd' -->
+- [x] The scoring function is pure, has no I/O, and is unit-testable <!-- verify: go test ./core/spec/analysis -run 'TestAnalyzeIsPureAndReproducible|TestVerdictFromScore|TestScoreMatchesWeights' -->
+- [x] Each boundary rule R1-R7 fires exactly on its documented condition <!-- verify: go test ./core/spec/analysis -run TestBoundaryRules -->
+- [x] The analyzer refuses to run below analyzable and reports the blockers <!-- verify: go test ./cmd/quad -run TestAnalyzeRefusesBelowAnalyzable -->
+- [x] The verdict is written to analysis.json with the intake digest, and --json prints the same object <!-- verify: go test ./cmd/quad -run 'TestAnalyzeWritesJSONReport|TestAnalyzeJSONOutput' -->
 
 ## 7. Open questions
 
-- Parallelism needs a workload estimate. When users estimate badly, should we use step count times `context_cost` instead?
 - Whether to report a separate "process quality score", so it does not get mixed up with suitability
 - Where the evaluation set comes from: internal real tasks plus public benchmarks, with internal tasks first
+
+The parallelism workload estimate is decided for v1: durations when every
+step declares one, step count otherwise, with the estimate named in the
+evidence. If sample data shows user durations are noise, `context_cost`
+becomes the estimate and the weight version changes.
