@@ -1,0 +1,4 @@
+# One spec must validate identically on every platform (F-01): text files
+# check out with LF everywhere, so gofmt, digests, and the golden JSON
+# contract cannot drift on Windows checkouts (git defaults to CRLF there).
+* text=auto eol=lf
