@@ -1,6 +1,11 @@
+---
+id: F-06
+kind: feature
+status: draft
+depends_on: [F-01]
+milestone: v0
+---
 # F-06 Deterministic Delivery
-
-> Status: Draft · Depends on: F-01 · Milestone: v0
 
 ## 1. Problem
 

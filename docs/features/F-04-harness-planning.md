@@ -1,6 +1,11 @@
+---
+id: F-04
+kind: feature
+status: draft
+depends_on: [F-01, F-02, F-03]
+milestone: v1
+---
 # F-04 Harness Planning
-
-> Status: Draft · Depends on: F-01 F-02 F-03 · Milestone: v1
 
 ## 1. Problem
 

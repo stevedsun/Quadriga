@@ -1,6 +1,11 @@
+---
+id: F-03
+kind: feature
+status: draft
+depends_on: [F-01, F-02]
+milestone: v1
+---
 # F-03 Workflow Analysis and Suitability Assessment
-
-> Status: Draft · Depends on: F-01 F-02 · Milestone: v1
 
 ## 1. Problem
 

@@ -1,6 +1,11 @@
+---
+id: F-09
+kind: feature
+status: draft
+depends_on: [F-01, F-06]
+milestone: v2
+---
 # F-09 Shared Memory
-
-> Status: Draft · Depends on: F-01 F-06 · Milestone: v2
 
 ## 1. Problem
 

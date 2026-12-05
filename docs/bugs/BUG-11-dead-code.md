@@ -1,6 +1,14 @@
+---
+id: BUG-11
+kind: bug
+status: fixed
+severity: low
+area: core/spec
+found_in: 9400c5e
+feature: F-01
+verify: go test ./internal/repocheck -run TestValidatorHasNoDeadMaps
+---
 # BUG-11 Dead Code in the Validator
-
-> Status: Fixed · Severity: Low · Area: core/spec · Found in: 9400c5e · Feature: F-01
 
 ## 1. Summary
 

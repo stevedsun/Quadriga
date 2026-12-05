@@ -1,6 +1,14 @@
+---
+id: BUG-16
+kind: bug
+status: fixed
+severity: medium
+area: cmd/quad
+found_in: 9400c5e
+feature: F-01
+verify: go test ./cmd/quad -run 'TestUsageExitCodes|TestUsageVersusSpecInvalid'
+---
 # BUG-16 Usage Errors Reuse the "Spec Invalid" Exit Code
-
-> Status: Fixed · Severity: Medium · Area: cmd/quad · Found in: 9400c5e · Feature: F-01
 
 ## 1. Summary
 

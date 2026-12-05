@@ -1,6 +1,13 @@
+---
+id: BUG-04
+kind: bug
+status: fixed
+severity: medium
+area: core/spec
+found_in: 9400c5e
+verify: go test ./core/spec -run TestL2SkippedReported
+---
 # BUG-04 An L1 Error Hides Every L2 Finding
-
-> Status: Fixed · Severity: Medium · Area: core/spec · Found in: 9400c5e
 
 ## 1. Summary
 

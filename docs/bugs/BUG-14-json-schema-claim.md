@@ -1,6 +1,14 @@
+---
+id: BUG-14
+kind: bug
+status: fixed
+severity: low
+area: docs
+found_in: 9400c5e
+feature: F-01
+verify: go test ./internal/repocheck -run TestDocsDoNotClaimJSONSchema
+---
 # BUG-14 F-01 Claims L1 Uses a JSON Schema
-
-> Status: Fixed · Severity: Low · Area: docs · Found in: 9400c5e · Feature: F-01
 
 ## 1. Summary
 

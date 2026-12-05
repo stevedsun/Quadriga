@@ -1,6 +1,13 @@
+---
+id: BUG-03
+kind: bug
+status: fixed
+severity: high
+area: core/spec
+found_in: 9400c5e
+verify: go test ./core/spec -run 'TestDuplicateArtifactPathNormalization|TestTwoArtifactsOnePath|TestCounterexamplesAreRejected/ce-24'
+---
 # BUG-03 Two Nodes May Declare the Same Artifact Path
-
-> Status: Fixed · Severity: High · Area: core/spec · Found in: 9400c5e
 
 ## 1. Summary
 

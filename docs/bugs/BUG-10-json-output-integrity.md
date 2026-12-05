@@ -1,6 +1,14 @@
+---
+id: BUG-10
+kind: bug
+status: fixed
+severity: medium
+area: cmd/quad
+found_in: 9400c5e
+feature: F-01
+verify: go test ./cmd/quad -run 'TestJSONFailureShape|TestWriteJSONWriteError'
+---
 # BUG-10 `--json` Can Emit Non-JSON Output
-
-> Status: Fixed · Severity: Medium · Area: cmd/quad · Found in: 9400c5e · Feature: F-01
 
 ## 1. Summary
 

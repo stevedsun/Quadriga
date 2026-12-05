@@ -1,6 +1,13 @@
+---
+id: BUG-02
+kind: bug
+status: fixed
+severity: high
+area: core/spec
+found_in: 9400c5e
+verify: go test ./core/spec -run 'TestOptionalOutputWithoutPathStaysValid|TestCounterexamplesAreRejected/ce-23'
+---
 # BUG-02 A Required Artifact May Omit Its Path
-
-> Status: Fixed · Severity: High · Area: core/spec · Found in: 9400c5e
 
 ## 1. Summary
 

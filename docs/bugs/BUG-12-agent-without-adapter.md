@@ -1,6 +1,14 @@
+---
+id: BUG-12
+kind: bug
+status: fixed
+severity: medium
+area: core/spec
+found_in: 9400c5e
+feature: F-01
+verify: go test ./core/spec -run 'TestCounterexamplesAreRejected/ce-27'
+---
 # BUG-12 An Agent May Omit Its Adapter
-
-> Status: Fixed · Severity: Medium · Area: core/spec · Found in: 9400c5e · Feature: F-01
 
 ## 1. Summary
 

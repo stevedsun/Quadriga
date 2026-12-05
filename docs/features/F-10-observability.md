@@ -1,6 +1,11 @@
+---
+id: F-10
+kind: feature
+status: draft
+depends_on: [F-01]
+milestone: v0
+---
 # F-10 Observability and Run Records
-
-> Status: Draft · Depends on: F-01 · Milestone: v0
 
 ## 1. Problem
 

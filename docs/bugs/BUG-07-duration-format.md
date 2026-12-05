@@ -1,6 +1,14 @@
+---
+id: BUG-07
+kind: bug
+status: fixed
+severity: low
+area: cmd/quad
+found_in: 9400c5e
+feature: F-01
+verify: go test ./cmd/quad -run TestFormatDuration
+---
 # BUG-07 `formatDuration` Drops Seconds
-
-> Status: Fixed · Severity: Low · Area: cmd/quad · Found in: 9400c5e · Feature: F-01
 
 ## 1. Summary
 

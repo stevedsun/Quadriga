@@ -1,6 +1,14 @@
+---
+id: BUG-06
+kind: bug
+status: fixed
+severity: low
+area: core/spec
+found_in: 9400c5e
+feature: F-01
+verify: go test ./core/spec -run 'TestCounterexamplesAreRejected/ce-25'
+---
 # BUG-06 A Top-Level Duplicate Key Has No Field Path
-
-> Status: Fixed · Severity: Low · Area: core/spec · Found in: 9400c5e · Feature: F-01
 
 ## 1. Summary
 

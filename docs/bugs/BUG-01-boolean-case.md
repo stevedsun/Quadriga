@@ -1,6 +1,13 @@
+---
+id: BUG-01
+kind: bug
+status: fixed
+severity: high
+area: core/spec
+found_in: 9400c5e
+verify: go test ./core/spec -run 'TestBooleanDecoding|TestCounterexamplesAreRejected/ce-2[12]'
+---
 # BUG-01 Boolean Values Are Case-Sensitive
-
-> Status: Fixed · Severity: High · Area: core/spec · Found in: 9400c5e
 
 ## 1. Summary
 

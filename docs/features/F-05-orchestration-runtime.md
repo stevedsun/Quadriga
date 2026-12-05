@@ -1,6 +1,11 @@
+---
+id: F-05
+kind: feature
+status: draft
+depends_on: [F-01, F-06, F-07]
+milestone: v1
+---
 # F-05 Orchestration Runtime
-
-> Status: Draft · Depends on: F-01 F-06 F-07 · Milestone: v1
 
 ## 1. Problem
 

@@ -1,6 +1,14 @@
+---
+id: BUG-05
+kind: bug
+status: fixed
+severity: low
+area: core/spec
+found_in: 9400c5e
+feature: F-01
+verify: go test ./core/spec -run TestAnalyzeWallLimitMS
+---
 # BUG-05 `explain --json` Omits the Wall-Clock Limit
-
-> Status: Fixed · Severity: Low · Area: core/spec · Found in: 9400c5e · Feature: F-01
 
 ## 1. Summary
 

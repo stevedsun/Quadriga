@@ -34,6 +34,11 @@ jobs:
           go install honnef.co/go/tools/cmd/staticcheck@latest
           staticcheck ./...
       - run: go test -race ./...
+      # Status is a claim. This step runs the commands behind every `fixed` and
+      # `implemented` claim, and the acceptance criteria of implemented
+      # features, so a document cannot assert what the code does not support.
+      - name: documentation status
+        run: go run ./tools/doccheck
 
   core-boundaries:
     # ARCHITECTURE.md principle 2: no business nouns in the core. This scan is

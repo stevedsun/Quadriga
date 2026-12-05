@@ -1,6 +1,11 @@
+---
+id: F-11
+kind: feature
+status: draft
+depends_on: [F-05, F-07]
+milestone: v0–v2
+---
 # F-11 Policy and Safety
-
-> Status: Draft · Depends on: F-05 F-07 · Milestone: v0–v2
 
 ## 1. Problem
 

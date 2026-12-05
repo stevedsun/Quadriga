@@ -12,9 +12,27 @@ The module split (core and plugins) is in [ARCHITECTURE.md](../ARCHITECTURE.md).
 
 ## Document conventions
 
-- **Status**: `Draft` / `In review` / `Final` / `Implemented`
+Every feature document starts with YAML front matter. It is the machine-readable
+status; the prose below it is the argument.
+
+```yaml
+---
+id: F-03
+kind: feature
+status: draft          # draft | in-review | final | implemented
+depends_on: [F-01, F-02]
+milestone: v1
+---
+```
+
+- **Status** is checked, not asserted: `go run ./tools/doccheck` runs the
+  acceptance commands and rejects `implemented` when one fails or is missing.
 - **Depends on**: prerequisite features. Until those land, this feature builds the interface layer only.
 - **Milestone**: v0 / v1 / v2 / v3, see below
+- An acceptance criterion carries its command inline:
+  `- [ ] the statement <!-- verify: go test ./pkg -run TestName -->`. A
+  criterion that needs human judgment is marked `<!-- verify: none -->` and is
+  reported separately.
 - A design document describes the current decision. Changes go through a PR that edits the document. We do not keep a changelog.
 
 ## Feature list

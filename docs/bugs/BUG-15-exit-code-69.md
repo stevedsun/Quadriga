@@ -1,6 +1,14 @@
+---
+id: BUG-15
+kind: bug
+status: fixed
+severity: low
+area: docs, cmd/quad
+found_in: 9400c5e
+feature: F-01
+verify: go test ./cmd/quad -run TestExitCodesDocumented
+---
 # BUG-15 Exit Code 69 Is Missing from the Contract
-
-> Status: Fixed · Severity: Low · Area: docs, cmd/quad · Found in: 9400c5e · Feature: F-01
 
 ## 1. Summary
 

@@ -1,6 +1,14 @@
+---
+id: BUG-08
+kind: bug
+status: fixed
+severity: low
+area: cmd/quad
+found_in: 9400c5e
+feature: F-01
+verify: go test ./cmd/quad -run TestEmptyFlagValues
+---
 # BUG-08 An Empty `--file=` Produces an Unreadable Error
-
-> Status: Fixed · Severity: Low · Area: cmd/quad · Found in: 9400c5e · Feature: F-01
 
 ## 1. Summary
 

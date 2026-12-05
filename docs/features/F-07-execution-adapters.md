@@ -1,6 +1,11 @@
+---
+id: F-07
+kind: feature
+status: draft
+depends_on: []
+milestone: v0
+---
 # F-07 Execution Adapters
-
-> Status: Draft · Depends on: none · Milestone: v0
 
 ## 1. Problem
 

@@ -1,6 +1,11 @@
+---
+id: F-02
+kind: feature
+status: implemented
+depends_on: [F-01]
+milestone: v1
+---
 # F-02 Structured Intake
-
-> Status: Draft · Depends on: F-01 · Milestone: v1
 
 ## 1. Problem
 
@@ -185,12 +190,12 @@ that most need automation.
 
 ## 6. Acceptance criteria
 
-- [ ] A 5-step process goes from zero to `analyzable` in 10 minutes or less (tested with 3 people)
-- [ ] All L1 and L2 errors point to `steps[i].field`
-- [ ] The three refinement levels and their blockers are reported correctly
-- [ ] Deterministic analysis is reproducible: the same `intake_digest` gives the same score
-- [ ] All four `actor` values have a defined destination in F-03 and F-04, with no missing branch
-- [ ] After an intake change, the matching version is recoverable from the digest in `analysis.json`
+- [ ] A 5-step process goes from zero to `analyzable` in 10 minutes or less (tested with 3 people) <!-- verify: none -->
+- [x] All L1 and L2 errors point to `steps[i].field` <!-- verify: go test ./core/spec/intake -run 'TestErrorsPointToFieldPaths|TestL1Rejects|TestL2Rejects' -->
+- [x] The three refinement levels and their blockers are reported correctly <!-- verify: go test ./core/spec/intake -run 'TestLevels|TestBlockersReportedAtFieldLevel|TestDraftBlockersListAnalysisFields' -->
+- [x] Deterministic analysis is reproducible: the same `intake_digest` gives the same score <!-- verify: go test ./core/spec/intake -run 'TestValidationIsDeterministic|TestDigestTracksContent' -->
+- [x] All four `actor` values have a defined destination in F-03 and F-04, with no missing branch <!-- verify: go test ./core/spec/intake -run TestAllActorsHaveDestinations -->
+- [x] After an intake change, the matching version is recoverable from the digest in `analysis.json` <!-- verify: go test ./core/spec/intake -run 'TestReportCarriesDigestForTraceability|TestDigestTracksContent' -->
 
 ## 7. Open questions
 

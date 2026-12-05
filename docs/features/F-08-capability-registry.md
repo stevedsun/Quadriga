@@ -1,6 +1,11 @@
+---
+id: F-08
+kind: feature
+status: draft
+depends_on: [F-01]
+milestone: v2
+---
 # F-08 Capability Registry (Skills and MCP)
-
-> Status: Draft · Depends on: F-01 · Milestone: v2
 
 ## 1. Problem
 

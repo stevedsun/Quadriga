@@ -1,6 +1,11 @@
+---
+id: F-01
+kind: feature
+status: implemented
+depends_on: []
+milestone: v0
+---
 # F-01 Declarative Spec and CLI
-
-> Status: Implemented · Depends on: none · Milestone: v0
 
 The 28 counterexample specs live in
 `core/spec/testdata/counterexamples/` and run in `core/spec/load_test.go`.
@@ -158,10 +163,10 @@ usage errors.
 
 ## 6. Acceptance criteria
 
-- [ ] All 28 counterexample specs are rejected, with the error located to the line
-- [ ] `quad validate --json` output is stable and usable by CI
-- [ ] One spec validates identically on macOS, Linux, and WSL
-- [ ] A spec change reads well in `git diff`, with no generated noise
+- [x] All 28 counterexample specs are rejected, with the error located to the line <!-- verify: go test ./core/spec -run TestCounterexamplesAreRejected -->
+- [x] `quad validate --json` output is stable and usable by CI <!-- verify: go test ./cmd/quad -run 'TestJSONOutputStable|TestValidateJSONGolden' -->
+- [x] One spec validates identically on macOS, Linux, and WSL <!-- verify: go test ./cmd/quad -run TestValidateJSONGoldenValidSpec -->
+- [ ] A spec change reads well in `git diff`, with no generated noise <!-- verify: none -->
 
 ## 7. Open questions
 
