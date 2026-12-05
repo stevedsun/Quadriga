@@ -610,3 +610,82 @@ func TestOptionalOnlyOutputsPromoted(t *testing.T) {
 		t.Errorf("the promoted spec fails --strict: %v", diags)
 	}
 }
+
+// gateFixture: one human gate whose artifact two nodes consume — the BUG-22
+// shape. One artifact, one workflow input, however many consumers.
+const gateFixture = `
+apiVersion: quadriga/v1
+kind: Intake
+metadata: {name: gate-flow}
+steps:
+  - id: s1
+    title: Produce the rows
+    actor: tool
+    action: Produce the rows
+    in: []
+    out: [{name: rows, type: json, required: true}]
+    verify: {kind: schema, ref: schemas/rows.json}
+    permissions: [fs:read]
+    context_cost: 5k
+    duration: 5m
+  - id: s2
+    title: Approve the rows
+    actor: human
+    action: Read the rows and approve them
+    in: [{name: rows, type: json, required: true}]
+    out: [{name: approval, type: md, required: true}]
+    verify: {kind: manual}
+    human_check: true
+    permissions: []
+    context_cost: 2k
+    duration: 5m
+  - id: s3
+    title: Render the first report
+    actor: tool
+    action: Render the approved rows into the first report
+    in: [{name: approval, type: md, required: true}]
+    out: [{name: report-a, type: md, required: true}]
+    verify: {kind: schema, ref: schemas/rep.json}
+    permissions: [fs:read]
+    context_cost: 5k
+    duration: 5m
+  - id: s4
+    title: Render the second report
+    actor: tool
+    action: Render the approved rows into the second report
+    in: [{name: approval, type: md, required: true}]
+    out: [{name: report-b, type: md, required: true}]
+    verify: {kind: schema, ref: schemas/rep.json}
+    permissions: [fs:read]
+    context_cost: 5k
+    duration: 5m
+`
+
+// TestGateArtifactBecomesOneInput is BUG-22: two consumers of one
+// human-gate artifact still produce exactly one workflow input, and both
+// read it.
+func TestGateArtifactBecomesOneInput(t *testing.T) {
+	doc, issues := intake.Parse("gate.yaml", []byte(gateFixture))
+	if len(issues) > 0 {
+		t.Fatalf("fixture has issues: %v", issues)
+	}
+	p, err := Skeleton(doc, analysis.Analyze(doc))
+	if err != nil {
+		t.Fatalf("Skeleton: %v", err)
+	}
+	if len(p.Inputs) != 1 {
+		t.Fatalf("workflow inputs = %d, want 1 (the gate artifact, once): %+v", len(p.Inputs), p.Inputs)
+	}
+	for _, id := range []string{"s3", "s4"} {
+		n := p.Node(id)
+		if n == nil {
+			t.Fatalf("node %q missing", id)
+		}
+		if len(n.In) != 1 || n.In[0].Ref != "$inputs.approval" {
+			t.Errorf("%s in = %+v, want one reference to $inputs.approval", id, n.In)
+		}
+	}
+	if diags := Check(p); spec.HasErrors(diags) {
+		t.Errorf("the spec fails --strict: %v", diags)
+	}
+}

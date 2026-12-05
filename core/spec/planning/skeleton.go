@@ -330,13 +330,19 @@ func (p *Plan) addInputs(in *intake.Intake, stepNode map[string]string) map[stri
 		}
 		p.HumanGates = append(p.HumanGates, gate)
 	}
-	// Consumed human-gate artifacts become required workflow inputs.
+	// Consumed human-gate artifacts become required workflow inputs — one
+	// input per artifact, however many consumers read it. The loop walks
+	// edges, so a second consumer of the same artifact must not allocate
+	// a second input (BUG-22): the first consumer's declaration stands.
 	for _, e := range intake.Edges(in) {
 		if e.From == "" || !p.stepHuman[e.From] {
 			continue
 		}
 		if _, ok := stepNode[e.To]; !ok {
 			continue
+		}
+		if _, ok := inputID[e.Artifact]; ok {
+			continue // already declared by the first consumer
 		}
 		id := sanitizeID(e.Artifact, "input")
 		for used[id] {

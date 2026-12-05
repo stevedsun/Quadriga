@@ -1,11 +1,12 @@
 ---
 id: BUG-22
 kind: bug
-status: open
+status: fixed
 severity: medium
 area: core/spec/planning
 found_in: fdfcf5f
 feature: F-04
+verify: go test ./core/spec/planning -run TestGateArtifactBecomesOneInput
 ---
 # BUG-22 One Human-Gate Artifact Becomes Two Workflow Inputs
 
@@ -91,6 +92,6 @@ and assert `Check` reports no unused input.
 
 ## 7. Acceptance criteria
 
-- [ ] One human-gate artifact produces exactly one workflow input
-- [ ] Every consumer references that input
-- [ ] No declared input is unreferenced
+- [x] One human-gate artifact produces exactly one workflow input <!-- verify: go test ./core/spec/planning -run TestGateArtifactBecomesOneInput -->
+- [x] Every consumer references that input <!-- verify: go test ./core/spec/planning -run TestGateArtifactBecomesOneInput -->
+- [x] No declared input is unreferenced <!-- verify: go test ./core/spec/planning -run TestGateArtifactBecomesOneInput -->
