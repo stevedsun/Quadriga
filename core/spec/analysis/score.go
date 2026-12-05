@@ -19,11 +19,12 @@ var dimensionNames = [6]string{
 
 // parallel is the parallelism estimate shared by D2 and the antipattern scan.
 type parallel struct {
-	ratio   float64
-	work    float64
-	crit    float64
-	byCount bool // step-count estimate instead of durations
-	cyclic  bool
+	ratio    float64
+	work     float64
+	crit     float64
+	byCount  bool // step-count estimate instead of durations
+	zeroCrit bool // every duration zero: the ratio is undefined, the estimate fell back
+	cyclic   bool
 }
 
 // parallelism estimates total work / critical path. Durations are used when
@@ -63,7 +64,16 @@ func parallelism(in *intake.Intake) parallel {
 	}
 	p.work = total
 	p.crit = longestPath(in, func(i int) float64 { return w[i] })
-	p.ratio = total / p.crit
+	if p.crit <= 0 {
+		// Every duration is zero: the ratio is undefined and no evidence
+		// may print NaN (BUG-19). Fall back to the structural estimate,
+		// same as a missing duration.
+		p.byCount = true
+		p.zeroCrit = true
+		p.work = float64(n)
+		p.crit = longestPath(in, func(int) float64 { return 1 })
+	}
+	p.ratio = p.work / p.crit
 	return p
 }
 
@@ -117,9 +127,13 @@ func d2Parallelism(in *intake.Intake, p parallel) Dimension {
 		return dim(1, 0, "dependency cycle: parallelism is not estimable until the cycle is removed")
 	}
 	if p.byCount {
+		reason := "duration missing on at least one step"
+		if p.zeroCrit {
+			reason = "every duration is zero, so the critical path is zero"
+		}
 		return dim(1, band(p.ratio), fmt.Sprintf(
-			"work %g steps / critical path %g steps = %.2f (step-count estimate: duration missing on at least one step)",
-			p.work, p.crit, p.ratio))
+			"work %g steps / critical path %g steps = %.2f (step-count estimate: %s)",
+			p.work, p.crit, p.ratio, reason))
 	}
 	return dim(1, band(p.ratio), fmt.Sprintf(
 		"work %s / critical path %s = %.2f (duration estimate)",

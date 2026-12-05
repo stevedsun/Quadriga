@@ -101,6 +101,9 @@ Deterministic readings of the bands:
 - D2: work is the sum of `duration` when every step declares one, otherwise
   the step count; the critical path is the longest dependency chain under
   the same estimate. The evidence names which estimate produced the number.
+  Every duration zero makes the ratio undefined, so the step-count estimate
+  takes over and the evidence says why; intake L1 rejects a non-positive
+  duration on new files (BUG-19).
   A dependency cycle makes D2 zero with an explicit "not estimable" note.
 - D3: 2 requires two steps sharing no permission domain and no tool; a
   uniform process is 0; everything else is 1.

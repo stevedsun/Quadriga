@@ -1,6 +1,7 @@
 package analysis
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -613,6 +614,81 @@ func TestParseCost(t *testing.T) {
 		if got := parseCost(tc.in); got != tc.want {
 			t.Errorf("parseCost(%q) = %g, want %g", tc.in, got, tc.want)
 		}
+	}
+}
+
+// ---------------------------------------------------------------------------
+// BUG-19: every duration zero must not print NaN; the estimate falls back to
+// the step count and says so.
+// ---------------------------------------------------------------------------
+
+// d2Durations is a two-step chain whose every step declares a duration; %s
+// fills both.
+const d2Durations = `
+apiVersion: quadriga/v1
+kind: Intake
+metadata: {name: t}
+steps:
+  - id: s1
+    title: First
+    actor: tool
+    action: Do the first part
+    in: [{name: src}]
+    out: [{name: a1, type: json, schema: schemas/a1.json}]
+    verify: {kind: schema, ref: schemas/a1.json}
+    permissions: [fs:read]
+    tools: [python]
+    duration: %s
+  - id: s2
+    title: Second
+    actor: tool
+    action: Do the second part
+    in: [{name: a1}]
+    out: [{name: a2, type: json, schema: schemas/a2.json}]
+    verify: {kind: schema, ref: schemas/a2.json}
+    permissions: [fs:read]
+    tools: [python]
+    duration: %s
+`
+
+// TestD2ZeroDurationsFallBackToStepCount: every duration zero must not print
+// NaN; the estimate falls back to the step count and says so, and the score
+// matches any other uniform duration set.
+func TestD2ZeroDurationsFallBackToStepCount(t *testing.T) {
+	r := analyze(t, fmt.Sprintf(d2Durations, "0s", "0s"))
+	var d2 *Dimension
+	for i := range r.Dimensions {
+		if r.Dimensions[i].Key == "D2" {
+			d2 = &r.Dimensions[i]
+		}
+	}
+	if d2 == nil {
+		t.Fatal("no D2 dimension")
+	}
+	for _, ev := range d2.Evidence {
+		if strings.Contains(ev, "NaN") {
+			t.Errorf("D2 evidence = %q: a zero critical path must fall back to the step-count estimate, not print NaN", ev)
+		}
+	}
+	var namesEstimate bool
+	for _, ev := range d2.Evidence {
+		if strings.Contains(ev, "step-count estimate") {
+			namesEstimate = true
+		}
+	}
+	if !namesEstimate {
+		t.Errorf("D2 evidence = %q, want the step-count estimate named as the one used", d2.Evidence)
+	}
+	// The score for all-zero durations equals the score for a uniform set.
+	uniform := analyze(t, fmt.Sprintf(d2Durations, "5m", "5m"))
+	var d2Uniform *Dimension
+	for i := range uniform.Dimensions {
+		if uniform.Dimensions[i].Key == "D2" {
+			d2Uniform = &uniform.Dimensions[i]
+		}
+	}
+	if d2.Score != d2Uniform.Score {
+		t.Errorf("D2 score for zero durations = %d, want %d (the uniform-duration score)", d2.Score, d2Uniform.Score)
 	}
 }
 

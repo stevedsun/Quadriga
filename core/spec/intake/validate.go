@@ -223,10 +223,16 @@ func checkL1(d *Document) []Issue {
 				"rough context consumption as tokens, for example 12k or 40000")
 		}
 		if s.Duration != "" {
-			if _, err := time.ParseDuration(s.Duration); err != nil {
+			if d, err := time.ParseDuration(s.Duration); err != nil {
 				add(p("duration"), line,
 					fmt.Sprintf("invalid duration %q", s.Duration),
 					"use a Go duration form, for example 5m, 90s, or 1h")
+			} else if d <= 0 {
+				// BUG-19: a zero duration is a meaningless estimate and
+				// also erases the critical path.
+				add(p("duration"), line,
+					fmt.Sprintf("non-positive duration %q", s.Duration),
+					"a rough estimate must still be positive, for example 5m")
 			}
 		}
 	}

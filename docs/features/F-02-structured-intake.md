@@ -95,7 +95,7 @@ steps:
 | `permissions` | Required at the analysis level | Minimum permissions needed | A permission domain change is a boundary |
 | `tools` | No | Tools used | A tool set difference is a boundary candidate |
 | `context_cost` | No | Rough context consumption for the step | Decides whether one context window holds the step |
-| `duration` | No | Rough duration | Used for the critical path and parallelism estimate |
+| `duration` | No | Rough duration, positive (`5m`, `90s`, `1h`) | Used for the critical path and parallelism estimate; zero or negative is rejected at L1 |
 
 The four `actor` values decide how the step is handled later:
 
