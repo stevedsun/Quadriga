@@ -1,6 +1,6 @@
 # BUG-16 Usage Errors Reuse the "Spec Invalid" Exit Code
 
-> Status: Open · Severity: Medium · Area: cmd/quad · Found in: 9400c5e · Feature: F-01
+> Status: Fixed · Severity: Medium · Area: cmd/quad · Found in: 9400c5e · Feature: F-01
 
 ## 1. Summary
 

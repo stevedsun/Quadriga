@@ -1,6 +1,6 @@
 # BUG-05 `explain --json` Omits the Wall-Clock Limit
 
-> Status: Open · Severity: Low · Area: core/spec · Found in: 9400c5e · Feature: F-01
+> Status: Fixed · Severity: Low · Area: core/spec · Found in: 9400c5e · Feature: F-01
 
 ## 1. Summary
 

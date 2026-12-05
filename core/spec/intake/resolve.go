@@ -3,7 +3,6 @@ package intake
 import (
 	"fmt"
 	"sort"
-	"strings"
 )
 
 // Edge is one data dependency between two steps, or from a global input to a
@@ -185,10 +184,4 @@ func Consumers(in *Intake, stepID, artifact string) []string {
 	}
 	sort.Strings(out)
 	return out
-}
-
-// formatIDList renders a sorted, comma-joined id list.
-func formatIDList(ids []string) string {
-	sort.Strings(ids)
-	return strings.Join(ids, ",")
 }

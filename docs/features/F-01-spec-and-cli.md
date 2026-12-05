@@ -2,7 +2,7 @@
 
 > Status: Implemented · Depends on: none · Milestone: v0
 
-The 20 counterexample specs live in
+The 28 counterexample specs live in
 `core/spec/testdata/counterexamples/` and run in `core/spec/load_test.go`.
 The `quad validate --json` golden contract is pinned in
 `cmd/quad/golden_test.go`.
@@ -88,12 +88,15 @@ Constraints:
 
 | Level | Checks | When it runs | Effect of failure |
 |---|---|---|---|
-| L1 syntax | JSON Schema, required fields, enums, patterns | Before `validate` / `run` | Refuse to load |
-| L2 semantics | References resolve, DAG is acyclic, budget is non-negative, ids are unique, paths are legal | Before `validate` / `run` | Refuse to load |
+| L1 syntax | Hand-written structural check: required fields, types, enums, patterns, unknown and duplicate keys | Before `validate` / `run` | Refuse to load |
+| L2 semantics | References resolve, DAG is acyclic, budget is non-negative, ids are unique, paths are legal and unique, agents declare an adapter | Before `validate` / `run` | Refuse to load |
 | L3 admission | Adapter capabilities, environment availability, credentials exist, sandbox resources | Before scheduling, per node | The node does not start |
 
 L1 and L2 are pure functions and can run in CI. L3 depends on the runtime
-environment and runs only before actual scheduling.
+environment and runs only before actual scheduling. When L1 finds errors, L2
+does not run and the output says so with one `L2.skipped` info diagnostic; the
+info level is never promoted by `--strict` and counted by neither the error
+nor the warning count.
 
 ### 4.5 CLI
 
@@ -115,6 +118,13 @@ The binary is `quad`.
 Global flags: `--file`, `--run-dir`, `--json` (machine-readable output), and
 `--no-color`.
 
+`--json` is a stable machine contract: `quad validate --json` writes one JSON
+object to stdout on every path, including failures (an unreadable spec file
+produces `valid: false` with the reason in `error`). `quad explain --json`
+reports the declared budget in the `budget` object — `nodes_limit`,
+`tokens_limit`, `wall_limit_ms` (milliseconds), and `tool_calls_limit`, each
+with a `*_declared` boolean.
+
 ### 4.6 Exit codes
 
 | Code | Meaning |
@@ -125,6 +135,19 @@ Global flags: `--file`, `--run-dir`, `--json` (machine-readable output), and
 | 3 | The run failed (a node failed) |
 | 4 | The budget is exceeded |
 | 5 | Validation did not pass (a gate failed) |
+| 64 | The command line is malformed (BSD `EX_USAGE`): unknown command or flag, a flag with a missing or empty value, an unexpected argument, or an unreadable spec file |
+| 69 | The command requires a feature that has not landed (BSD `EX_UNAVAILABLE`) |
+
+Codes 0–5 are reserved for spec and run outcomes. Codes 64–78 are reserved for
+process-level codes (the BSD `sysexits` range): 64 is `EX_USAGE`, 69 is
+`EX_UNAVAILABLE`. The table is enforced by `TestExitCodesDocumented` in
+`cmd/quad/contract_test.go`, which compares it against the constants in
+`cmd/quad/main.go`.
+
+Note for scripts: command-line misuse used to exit 1 and now exits 64, so a
+pipeline can tell "the user typed the command wrong" from "the workflow they
+wrote is broken". This is a breaking change for scripts that match on 1 for
+usage errors.
 
 ## 5. Failure modes
 
@@ -135,7 +158,7 @@ Global flags: `--file`, `--run-dir`, `--json` (machine-readable output), and
 
 ## 6. Acceptance criteria
 
-- [ ] All 20 counterexample specs are rejected, with the error located to the line
+- [ ] All 28 counterexample specs are rejected, with the error located to the line
 - [ ] `quad validate --json` output is stable and usable by CI
 - [ ] One spec validates identically on macOS, Linux, and WSL
 - [ ] A spec change reads well in `git diff`, with no generated noise

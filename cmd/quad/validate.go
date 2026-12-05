@@ -12,10 +12,9 @@ import (
 func loadSpec(g globals) (*spec.Workflow, []spec.Diagnostic, int) {
 	src, err := os.ReadFile(g.file)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "quad: cannot read %s: %v\n", g.file, err)
-		return nil, nil, exitSpecInvalid
+		return nil, nil, unreadableSpec(g, err)
 	}
-	wf, _, diags := spec.Load(g.file, src)
+	wf, diags := spec.Load(g.file, src)
 	if spec.HasErrors(diags) {
 		return nil, diags, exitSpecInvalid
 	}
@@ -29,14 +28,13 @@ func cmdValidate(g globals, args []string) int {
 	flags, rest := parseCommandFlags(args, map[string]bool{"strict": true})
 	if len(rest) > 0 {
 		fmt.Fprintf(os.Stderr, "quad validate: unexpected argument %q\n", rest[0])
-		return exitSpecInvalid
+		return exitUsage
 	}
 	src, err := os.ReadFile(g.file)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "quad: cannot read %s: %v\n", g.file, err)
-		return exitSpecInvalid
+		return unreadableSpec(g, err)
 	}
-	_, _, diags := spec.Load(g.file, src)
+	_, diags := spec.Load(g.file, src)
 	if flags["strict"] {
 		spec.PromoteWarnings(diags)
 	}

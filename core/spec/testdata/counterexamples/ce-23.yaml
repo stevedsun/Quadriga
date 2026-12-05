@@ -1,0 +1,21 @@
+# defect: a required artifact with no path has nothing to check
+apiVersion: quadriga/v1
+kind: Workflow
+metadata:
+  name: counterexample
+  labels: {}
+
+inputs: []
+
+agents:
+  - {id: worker, adapter: example}
+
+graph:
+  - id: extract
+    agent: worker
+    out:
+      rows:
+        required: true
+
+budget: {}
+policies: {}

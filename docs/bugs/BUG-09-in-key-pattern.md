@@ -1,6 +1,6 @@
 # BUG-09 `in` Argument Names Are Not Constrained
 
-> Status: Open · Severity: Low · Area: core/spec · Found in: 9400c5e · Feature: F-01
+> Status: Fixed · Severity: Low · Area: core/spec · Found in: 9400c5e · Feature: F-01
 
 ## 1. Summary
 

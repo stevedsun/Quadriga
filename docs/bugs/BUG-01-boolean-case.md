@@ -1,6 +1,6 @@
 # BUG-01 Boolean Values Are Case-Sensitive
 
-> Status: Open · Severity: High · Area: core/spec · Found in: 9400c5e
+> Status: Fixed · Severity: High · Area: core/spec · Found in: 9400c5e
 
 ## 1. Summary
 

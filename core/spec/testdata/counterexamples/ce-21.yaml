@@ -1,0 +1,22 @@
+# defect: required is "yes", which YAML treats as a string, not a boolean
+apiVersion: quadriga/v1
+kind: Workflow
+metadata:
+  name: counterexample
+  labels: {}
+
+inputs: []
+
+agents:
+  - {id: worker, adapter: example}
+
+graph:
+  - id: extract
+    agent: worker
+    out:
+      rows:
+        path: artifacts/rows.json
+        required: yes
+
+budget: {}
+policies: {}

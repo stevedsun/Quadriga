@@ -1,0 +1,31 @@
+# defect: an in argument name contains a dot, so field paths turn ambiguous
+apiVersion: quadriga/v1
+kind: Workflow
+metadata:
+  name: counterexample
+  labels: {}
+
+inputs: []
+
+agents:
+  - {id: worker, adapter: example}
+
+graph:
+  - id: extract
+    agent: worker
+    out:
+      rows:
+        path: artifacts/rows.json
+        required: true
+  - id: check
+    agent: worker
+    needs: [extract]
+    in:
+      a.b: $nodes.extract.out.rows
+    out:
+      report:
+        path: artifacts/report.md
+        required: true
+
+budget: {}
+policies: {}

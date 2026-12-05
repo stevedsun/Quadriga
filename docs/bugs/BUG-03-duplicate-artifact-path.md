@@ -1,6 +1,6 @@
 # BUG-03 Two Nodes May Declare the Same Artifact Path
 
-> Status: Open · Severity: High · Area: core/spec · Found in: 9400c5e
+> Status: Fixed · Severity: High · Area: core/spec · Found in: 9400c5e
 
 ## 1. Summary
 

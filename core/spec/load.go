@@ -11,33 +11,33 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// Pos is a source location inside the spec file. Lines and columns are 1-based,
-// matching the yaml.v3 node coordinates.
-type Pos struct {
+// position is a source location inside the spec file. Lines and columns are
+// 1-based, matching the yaml.v3 node coordinates.
+type position struct {
 	Line int
 	Col  int
 }
 
-// Positions maps a field path to the position of its value node. L2 semantic
+// positions maps a field path to the position of its value node. L2 semantic
 // errors use it to point at the exact line that introduced the bad value.
-type Positions map[string]Pos
+type positions map[string]position
 
-// pos returns the recorded position of a field path, or the document start
+// at returns the recorded position of a field path, or the document start
 // when the path was never recorded (which happens only for absent fields).
-func (p Positions) pos(field string) Pos {
+func (p positions) at(field string) position {
 	if v, ok := p[field]; ok {
 		return v
 	}
 	if v, ok := p[""]; ok {
 		return v
 	}
-	return Pos{Line: 1, Col: 1}
+	return position{Line: 1, Col: 1}
 }
 
 type loader struct {
 	file  string
 	diags []Diagnostic
-	pos   Positions
+	pos   positions
 	wf    *Workflow
 	root  *yaml.Node
 }
@@ -48,12 +48,16 @@ var yamlLineRe = regexp.MustCompile(`line (\d+)`)
 // (semantics) and returns the workflow plus all diagnostics. If any diagnostic
 // is an error, the returned workflow must not be used for scheduling.
 //
+// When L1 finds errors, L2 does not run (a document whose shape is broken
+// cannot be reasoned about semantically) and Load says so with one
+// L2.skipped info diagnostic, so the user knows more findings are waiting.
+//
 // Load is a pure function of (file, src): it reads no environment state, so
 // the same file validates identically on every platform.
-func Load(file string, src []byte) (*Workflow, Positions, []Diagnostic) {
+func Load(file string, src []byte) (*Workflow, []Diagnostic) {
 	l := &loader{
 		file: file,
-		pos:  Positions{"": Pos{Line: 1, Col: 1}},
+		pos:  positions{"": position{Line: 1, Col: 1}},
 		wf:   &Workflow{},
 	}
 	l.parse(src)
@@ -61,13 +65,16 @@ func Load(file string, src []byte) (*Workflow, Positions, []Diagnostic) {
 		l.walkDocument()
 		if !HasErrors(l.diags) {
 			l.validateSemantic()
+		} else {
+			l.info("L2.skipped", nil, "",
+				"semantic checks did not run because L1 found errors; fix the syntax problems and validate again")
 		}
 	}
 	sortDiagnostics(l.diags)
 	if HasErrors(l.diags) {
-		return nil, l.pos, l.diags
+		return nil, l.diags
 	}
-	return l.wf, l.pos, l.diags
+	return l.wf, l.diags
 }
 
 // parse turns bytes into a yaml.Node tree, rejecting files that are not a
@@ -105,9 +112,9 @@ func (l *loader) parse(src []byte) {
 // err records an error diagnostic. A nil node anchors the error at the
 // document start, which happens only for errors about the file as a whole.
 func (l *loader) err(code string, n *yaml.Node, field, format string, args ...any) {
-	p := Pos{Line: 1, Col: 1}
+	p := position{Line: 1, Col: 1}
 	if n != nil {
-		p = Pos{Line: n.Line, Col: n.Column}
+		p = position{Line: n.Line, Col: n.Column}
 	}
 	l.diags = append(l.diags, Diagnostic{
 		Level:   LevelError,
@@ -120,14 +127,15 @@ func (l *loader) err(code string, n *yaml.Node, field, format string, args ...an
 	})
 }
 
-// warn records a warning diagnostic.
-func (l *loader) warn(code string, n *yaml.Node, field, format string, args ...any) {
-	p := Pos{Line: 1, Col: 1}
+// info records an informational note. Info is not a validity signal: it is
+// never promoted by --strict and counted by neither errors nor warnings.
+func (l *loader) info(code string, n *yaml.Node, field, format string, args ...any) {
+	p := position{Line: 1, Col: 1}
 	if n != nil {
-		p = Pos{Line: n.Line, Col: n.Column}
+		p = position{Line: n.Line, Col: n.Column}
 	}
 	l.diags = append(l.diags, Diagnostic{
-		Level:   LevelWarning,
+		Level:   LevelInfo,
 		Code:    code,
 		Message: fmt.Sprintf(format, args...),
 		Field:   field,
@@ -140,7 +148,7 @@ func (l *loader) warn(code string, n *yaml.Node, field, format string, args ...a
 // record stores the position of a field's value node.
 func (l *loader) record(field string, n *yaml.Node) {
 	if field != "" {
-		l.pos[field] = Pos{Line: n.Line, Col: n.Column}
+		l.pos[field] = position{Line: n.Line, Col: n.Column}
 	}
 }
 
@@ -174,7 +182,10 @@ func (l *loader) mapping(field string, n *yaml.Node, knownKeys []string, visit f
 		kn, vn := n.Content[i], n.Content[i+1]
 		key := kn.Value
 		if seen[key] {
-			l.err("L1.field.duplicate-key", kn, field, "duplicate key %q in mapping", key)
+			// FieldPath joins the key so the diagnostic names the duplicated
+			// field itself; at the top level (empty parent) the key alone is
+			// the path, matching the unknown-field error above.
+			l.err("L1.field.duplicate-key", kn, FieldPath(field, key), "duplicate key %q in mapping", key)
 			continue
 		}
 		seen[key] = true
@@ -234,8 +245,11 @@ func (l *loader) int(field string, n *yaml.Node) (int, bool) {
 	return v, true
 }
 
-// boolean extracts a boolean scalar. Only the YAML 1.2 literals true/false
-// are accepted; yes/no stay strings and are rejected here.
+// boolean extracts a boolean scalar. YAML 1.2 core-schema booleans are
+// accepted in any capitalization (true/True/TRUE, false/False/FALSE); the
+// value is decoded through the same resolver that assigned the !!bool tag, so
+// the tag and the decoded value cannot disagree. yes/no/1/0 stay strings or
+// integers and are rejected here with a type error.
 func (l *loader) boolean(field string, n *yaml.Node) (bool, bool) {
 	if l.alias(n, field) {
 		return false, false
@@ -244,8 +258,13 @@ func (l *loader) boolean(field string, n *yaml.Node) (bool, bool) {
 		l.err("L1.field.type", n, field, "expected a boolean (true/false), got %s", nodeKindName(n))
 		return false, false
 	}
+	var v bool
+	if err := n.Decode(&v); err != nil {
+		l.err("L1.field.type", n, field, "invalid boolean %q", n.Value)
+		return false, false
+	}
 	l.record(field, n)
-	return n.Value == "true", true
+	return v, true
 }
 
 // duration extracts a duration string such as "30s" or "20m".
@@ -305,13 +324,51 @@ func (l *loader) strMap(field string, n *yaml.Node) map[string]string {
 	for i := 0; i+1 < len(n.Content); i += 2 {
 		kn, vn := n.Content[i], n.Content[i+1]
 		if seen[kn.Value] {
-			l.err("L1.field.duplicate-key", kn, field, "duplicate key %q in mapping", kn.Value)
+			l.err("L1.field.duplicate-key", kn, FieldPath(field, kn.Value), "duplicate key %q in mapping", kn.Value)
 			continue
 		}
 		seen[kn.Value] = true
 		v, ok := l.str(FieldPath(field, kn.Value), vn)
 		if ok {
 			out[kn.Value] = v
+		}
+	}
+	return out
+}
+
+// refMap extracts a mapping of argument names to reference strings, as used by
+// a node's `in`. Unlike strMap it validates the keys: an `in` key that does not
+// match IDPattern (a dotted name would make every diagnostic field path under
+// it ambiguous) is rejected on the key's own line, and duplicate keys are
+// rejected the same way.
+func (l *loader) refMap(field string, n *yaml.Node) map[string]string {
+	out := map[string]string{}
+	if l.alias(n, field) {
+		return out
+	}
+	if n.Kind != yaml.MappingNode {
+		if n.Kind != yaml.ScalarNode || n.Tag != "!!null" {
+			l.err("L1.field.type", n, field, "expected a mapping, got %s", nodeKindName(n))
+		}
+		return out
+	}
+	seen := map[string]bool{}
+	for i := 0; i+1 < len(n.Content); i += 2 {
+		kn, vn := n.Content[i], n.Content[i+1]
+		key := kn.Value
+		keyField := FieldPath(field, key)
+		if seen[key] {
+			l.err("L1.field.duplicate-key", kn, keyField, "duplicate key %q in mapping", key)
+			continue
+		}
+		seen[key] = true
+		if !ValidID(key) {
+			l.err("L1.field.pattern", kn, keyField, "invalid argument name %q: must match %s", key, IDPattern)
+			continue
+		}
+		v, ok := l.str(keyField, vn)
+		if ok {
+			out[key] = v
 		}
 	}
 	return out

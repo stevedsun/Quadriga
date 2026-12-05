@@ -1,6 +1,6 @@
 # BUG-07 `formatDuration` Drops Seconds
 
-> Status: Open · Severity: Low · Area: cmd/quad · Found in: 9400c5e · Feature: F-01
+> Status: Fixed · Severity: Low · Area: cmd/quad · Found in: 9400c5e · Feature: F-01
 
 ## 1. Summary
 

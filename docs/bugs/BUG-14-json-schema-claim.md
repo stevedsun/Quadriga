@@ -1,6 +1,6 @@
 # BUG-14 F-01 Claims L1 Uses a JSON Schema
 
-> Status: Open · Severity: Low · Area: docs · Found in: 9400c5e · Feature: F-01
+> Status: Fixed · Severity: Low · Area: docs · Found in: 9400c5e · Feature: F-01
 
 ## 1. Summary
 

@@ -490,7 +490,11 @@ func TestValidationIsDeterministic(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if Digest(data) != Digest(data) {
+	data2, err := os.ReadFile(filepath.Join("testdata", "plannable.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if Digest(data) != Digest(data2) {
 		t.Fatal("digest is not deterministic")
 	}
 	doc1, iss1 := Parse("testdata/plannable.yaml", data)
@@ -748,15 +752,6 @@ func TestDiffEmpty(t *testing.T) {
 	if !res.Empty() {
 		t.Fatalf("identical inputs must diff empty: %+v", res)
 	}
-}
-
-func containsStr(list []string, v string) bool {
-	for _, s := range list {
-		if s == v {
-			return true
-		}
-	}
-	return false
 }
 
 // ---------------------------------------------------------------------------

@@ -1,6 +1,6 @@
 # BUG-12 An Agent May Omit Its Adapter
 
-> Status: Open · Severity: Medium · Area: core/spec · Found in: 9400c5e · Feature: F-01
+> Status: Fixed · Severity: Medium · Area: core/spec · Found in: 9400c5e · Feature: F-01
 
 ## 1. Summary
 

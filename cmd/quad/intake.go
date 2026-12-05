@@ -1,7 +1,6 @@
 package main
 
 import (
-	"encoding/json"
 	"fmt"
 	"os"
 	"strings"
@@ -21,7 +20,7 @@ import (
 func cmdIntake(g globals, args []string) int {
 	if len(args) == 0 {
 		fmt.Fprintln(os.Stderr, "quad intake: expected one of init, validate, show, diff")
-		return exitSpecInvalid
+		return exitUsage
 	}
 	sub, rest := args[0], args[1:]
 	flags, positional := parseCommandFlags(rest, map[string]bool{"tree": true})
@@ -43,19 +42,20 @@ func cmdIntake(g globals, args []string) int {
 		return intakeDiff(positional, g.json, useColor)
 	}
 	fmt.Fprintf(os.Stderr, "quad intake: unknown subcommand %q\n", sub)
-	return exitSpecInvalid
+	return exitUsage
 }
 
 // loadIntake reads and validates an intake file, printing the report when the
-// file is invalid. ok is false when the caller must stop with exitSpecInvalid.
-func loadIntake(path string, jsonOut, useColor bool) (*intake.Document, *intake.Report, bool) {
+// file is invalid. ok is false when the intake is invalid: the caller exits
+// with exitSpecInvalid, or with the returned code when even the JSON report
+// could not be written.
+func loadIntake(path string, jsonOut, useColor bool) (*intake.Document, *intake.Report, int, bool) {
 	doc, issues := intake.Load(path)
 	rep := intake.Validate(doc, issues)
 	if !rep.Valid {
-		printIntakeReport(rep, jsonOut, useColor)
-		return nil, rep, false
+		return nil, rep, printIntakeReport(rep, jsonOut, useColor), false
 	}
-	return doc, rep, true
+	return doc, rep, exitSuccess, true
 }
 
 // ---------------------------------------------------------------------------
@@ -65,11 +65,10 @@ func loadIntake(path string, jsonOut, useColor bool) (*intake.Document, *intake.
 func intakeInit(file string, jsonOut bool) int {
 	if err := intake.WriteSkeleton(file, "my-process"); err != nil {
 		fmt.Fprintf(os.Stderr, "quad intake init: %v\n", err)
-		return exitSpecInvalid
+		return exitUsage
 	}
 	if jsonOut {
-		emitIntakeJSON(map[string]any{"wrote": file, "level": string(intake.LevelDraft)})
-		return exitSuccess
+		return emitIntakeJSON(map[string]any{"wrote": file, "level": string(intake.LevelDraft)})
 	}
 	fmt.Printf("wrote %s (placeholders only — no fictional business content)\n", file)
 	fmt.Printf("next: quad intake validate --file %s\n", file)
@@ -83,7 +82,9 @@ func intakeInit(file string, jsonOut bool) int {
 func intakeValidate(file string, jsonOut, useColor bool) int {
 	doc, issues := intake.Load(file)
 	rep := intake.Validate(doc, issues)
-	printIntakeReport(rep, jsonOut, useColor)
+	if code := printIntakeReport(rep, jsonOut, useColor); code != exitSuccess {
+		return code
+	}
 	if !rep.Valid {
 		return exitSpecInvalid
 	}
@@ -95,10 +96,9 @@ func intakeValidate(file string, jsonOut, useColor bool) int {
 //	level: analyzable
 //	blockers for plannable:
 //	  - steps[3].context_cost: missing (needed for window split estimate)
-func printIntakeReport(rep *intake.Report, jsonOut, useColor bool) {
+func printIntakeReport(rep *intake.Report, jsonOut, useColor bool) int {
 	if jsonOut {
-		emitIntakeJSON(rep)
-		return
+		return emitIntakeJSON(rep)
 	}
 	ui := uiFor(useColor)
 	fmt.Printf("%s  %s\n", rep.Path, ui.dim(shortDigest(rep.Digest)))
@@ -112,7 +112,7 @@ func printIntakeReport(rep *intake.Report, jsonOut, useColor bool) {
 				fmt.Printf("      %s %s\n", ui.dim("→"), e.Suggestion)
 			}
 		}
-		return
+		return exitSuccess
 	}
 
 	fmt.Printf("level: %s\n", ui.level(rep.Level))
@@ -136,6 +136,7 @@ func printIntakeReport(rep *intake.Report, jsonOut, useColor bool) {
 			}
 		}
 	}
+	return exitSuccess
 }
 
 // ---------------------------------------------------------------------------
@@ -143,13 +144,16 @@ func printIntakeReport(rep *intake.Report, jsonOut, useColor bool) {
 // ---------------------------------------------------------------------------
 
 func intakeShow(file string, jsonOut, useColor, tree bool) int {
-	doc, rep, ok := loadIntake(file, jsonOut, useColor)
+	doc, rep, code, ok := loadIntake(file, jsonOut, useColor)
 	if !ok {
+		if code != exitSuccess {
+			// Even the report could not be written (a closed pipe).
+			return code
+		}
 		return exitSpecInvalid
 	}
 	if jsonOut {
-		emitIntakeJSON(buildShowView(doc, rep, tree))
-		return exitSuccess
+		return emitIntakeJSON(buildShowView(doc, rep, tree))
 	}
 	renderShow(doc, rep, useColor, tree)
 	return exitSuccess
@@ -317,31 +321,35 @@ func dashIfEmpty(list []string) string {
 func intakeDiff(args []string, jsonOut, useColor bool) int {
 	if len(args) != 2 {
 		fmt.Fprintln(os.Stderr, "quad intake diff: expected two file paths")
-		return exitSpecInvalid
+		return exitUsage
 	}
 	// A diff compares two explicit files; each side must load and validate
 	// like `quad intake validate` does.
-	side := func(path string) (*intake.Document, *intake.Report, bool) {
+	side := func(path string) (*intake.Document, *intake.Report, int, bool) {
 		doc, issues := intake.Load(path)
 		rep := intake.Validate(doc, issues)
 		if !rep.Valid {
-			printIntakeReport(rep, jsonOut, useColor)
-			return nil, rep, false
+			return nil, rep, printIntakeReport(rep, jsonOut, useColor), false
 		}
-		return doc, rep, true
+		return doc, rep, exitSuccess, true
 	}
-	docA, repA, ok := side(args[0])
+	docA, repA, code, ok := side(args[0])
 	if !ok {
+		if code != exitSuccess {
+			return code
+		}
 		return exitSpecInvalid
 	}
-	docB, repB, ok := side(args[1])
+	docB, repB, code, ok := side(args[1])
 	if !ok {
+		if code != exitSuccess {
+			return code
+		}
 		return exitSpecInvalid
 	}
 	res := intake.Diff(docA, docB, repA.Level, repB.Level)
 	if jsonOut {
-		emitIntakeJSON(res)
-		return exitSuccess
+		return emitIntakeJSON(res)
 	}
 	renderDiff(res, args, useColor)
 	return exitSuccess
@@ -434,10 +442,14 @@ func renderTable(headers []string, rows [][]string) string {
 	return b.String()
 }
 
-func emitIntakeJSON(v any) {
-	enc := json.NewEncoder(os.Stdout)
-	enc.SetIndent("", "  ")
-	_ = enc.Encode(v)
+// emitIntakeJSON writes one JSON object and returns the exit code: a write
+// failure (a closed pipe) must not be reported as success.
+func emitIntakeJSON(v any) int {
+	if err := encodeJSON(os.Stdout, v); err != nil {
+		fmt.Fprintf(os.Stderr, "quad: cannot write JSON output: %v\n", err)
+		return exitUsage
+	}
+	return exitSuccess
 }
 
 func shortDigest(digest string) string {

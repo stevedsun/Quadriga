@@ -4,8 +4,10 @@
 // functions of the spec file and run here. L3 (admission) depends on the
 // runtime environment and runs in the scheduler before a node starts.
 //
-// Every L1 and L2 diagnostic carries a file location (line and column) and a
-// field path into the document. A diagnostic without a location is a bug.
+// Every L1 and L2 error and warning carries a file location (line and column)
+// and a field path into the document. A diagnostic without a location is a
+// bug. The one exception is the L2.skipped info note, which is about the file
+// as a whole and therefore has no field path.
 package spec
 
 import (
@@ -16,12 +18,15 @@ import (
 )
 
 // Level classifies a diagnostic. A spec with any error is invalid. Warnings do
-// not invalidate a spec unless validation runs in strict mode.
+// not invalidate a spec unless validation runs in strict mode. Info notes
+// carry no validity signal: --strict never promotes them, and they change
+// neither the error nor the warning count.
 type Level string
 
 const (
 	LevelError   Level = "error"
 	LevelWarning Level = "warning"
+	LevelInfo    Level = "info"
 )
 
 // Diagnostic is one finding about a spec. The JSON field order is the stable

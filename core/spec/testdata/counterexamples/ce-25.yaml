@@ -1,0 +1,23 @@
+# defect: kind is declared twice at the top level
+apiVersion: quadriga/v1
+kind: Workflow
+kind: Workflow
+metadata:
+  name: counterexample
+  labels: {}
+
+inputs: []
+
+agents:
+  - {id: worker, adapter: example}
+
+graph:
+  - id: extract
+    agent: worker
+    out:
+      rows:
+        path: artifacts/rows.json
+        required: true
+
+budget: {}
+policies: {}
