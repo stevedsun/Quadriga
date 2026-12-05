@@ -1,0 +1,22 @@
+# defect: artifact path escapes the run directory
+apiVersion: quadriga/v1
+kind: Workflow
+metadata:
+  name: counterexample
+  labels: {}
+
+inputs: []
+
+agents:
+  - id: worker
+
+graph:
+  - id: extract
+    agent: worker
+    out:
+      rows:
+        path: artifacts/../secrets.txt
+        required: true
+
+budget: {}
+policies: {}

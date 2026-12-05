@@ -1,0 +1,23 @@
+# defect: unknown top-level field
+apiVersion: quadriga/v1
+kind: Workflow
+metadata:
+  name: counterexample
+  labels: {}
+
+inputs: []
+
+agents:
+  - id: worker
+
+graph:
+  - id: extract
+    agent: worker
+    out:
+      rows:
+        path: artifacts/rows.json
+        required: true
+
+budget: {}
+policies: {}
+templates: []

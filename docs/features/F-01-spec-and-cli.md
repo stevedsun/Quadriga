@@ -1,6 +1,11 @@
 # F-01 Declarative Spec and CLI
 
-> Status: Draft · Depends on: none · Milestone: v0
+> Status: Implemented · Depends on: none · Milestone: v0
+
+The 20 counterexample specs live in
+`core/spec/testdata/counterexamples/` and run in `core/spec/load_test.go`.
+The `quad validate --json` golden contract is pinned in
+`cmd/quad/golden_test.go`.
 
 ## 1. Problem
 

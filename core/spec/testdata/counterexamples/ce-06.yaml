@@ -1,0 +1,28 @@
+# defect: node ids are not unique
+apiVersion: quadriga/v1
+kind: Workflow
+metadata:
+  name: counterexample
+  labels: {}
+
+inputs: []
+
+agents:
+  - id: worker
+
+graph:
+  - id: extract
+    agent: worker
+    out:
+      rows:
+        path: artifacts/rows.json
+        required: true
+  - id: extract
+    agent: worker
+    out:
+      rows:
+        path: artifacts/rows.json
+        required: true
+
+budget: {}
+policies: {}

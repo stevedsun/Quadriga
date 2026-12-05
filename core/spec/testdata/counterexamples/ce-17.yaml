@@ -1,0 +1,22 @@
+# defect: artifact path is absolute
+apiVersion: quadriga/v1
+kind: Workflow
+metadata:
+  name: counterexample
+  labels: {}
+
+inputs: []
+
+agents:
+  - id: worker
+
+graph:
+  - id: extract
+    agent: worker
+    out:
+      rows:
+        path: /etc/passwd
+        required: true
+
+budget: {}
+policies: {}

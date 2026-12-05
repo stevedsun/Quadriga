@@ -1,0 +1,31 @@
+# defect: reference points at an unknown node
+apiVersion: quadriga/v1
+kind: Workflow
+metadata:
+  name: counterexample
+  labels: {}
+
+inputs: []
+
+agents:
+  - id: worker
+
+graph:
+  - id: extract
+    agent: worker
+    out:
+      rows:
+        path: artifacts/rows.json
+        required: true
+  - id: check
+    agent: worker
+    needs: [extract]
+    in:
+      rows: $nodes.missing.out.rows
+    out:
+      report:
+        path: artifacts/report.md
+        required: true
+
+budget: {}
+policies: {}

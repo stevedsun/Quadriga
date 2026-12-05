@@ -1,0 +1,22 @@
+# defect: no output is required, so the node cannot be judged complete
+apiVersion: quadriga/v1
+kind: Workflow
+metadata:
+  name: counterexample
+  labels: {}
+
+inputs: []
+
+agents:
+  - id: worker
+
+graph:
+  - id: extract
+    agent: worker
+    out:
+      rows:
+        path: artifacts/rows.json
+        required: false
+
+budget: {}
+policies: {}

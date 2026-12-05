@@ -1,0 +1,27 @@
+# defect: budget is negative
+apiVersion: quadriga/v1
+kind: Workflow
+metadata:
+  name: counterexample
+  labels: {}
+
+inputs: []
+
+agents:
+  - id: worker
+
+graph:
+  - id: extract
+    agent: worker
+    out:
+      rows:
+        path: artifacts/rows.json
+        required: true
+
+budget:
+  nodes: 8
+  tokens: -5
+  wall: 60m
+  tool_calls: 2000
+
+policies: {}
