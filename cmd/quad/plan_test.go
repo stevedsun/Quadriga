@@ -270,3 +270,22 @@ func TestPlanSuggestionsUnknownField(t *testing.T) {
 		t.Error("nothing may be written when the suggestions file is rejected")
 	}
 }
+
+// TestPlanFlagValueIsFlag is BUG-26 at the command level: --out --force is
+// a usage error, not a directory named --force.
+func TestPlanFlagValueIsFlag(t *testing.T) {
+	copyFixtures(t)
+	var code int
+	out := captureOutErr(t, func() {
+		code = run([]string{"plan", "--file", "plannable.yaml", "--out", "--force"})
+	})
+	if code != exitUsage {
+		t.Errorf("exit = %d, want %d:\n%s", code, exitUsage, out)
+	}
+	if !strings.Contains(out, "--out needs a value, got the flag --force") {
+		t.Errorf("the error should name both tokens:\n%s", out)
+	}
+	if _, err := os.Stat("--force"); err == nil {
+		t.Error("a directory named --force was created")
+	}
+}

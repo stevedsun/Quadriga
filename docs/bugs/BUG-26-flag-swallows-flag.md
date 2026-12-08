@@ -1,11 +1,12 @@
 ---
 id: BUG-26
 kind: bug
-status: open
+status: fixed
 severity: low
 area: cmd/quad
 found_in: fdfcf5f
 feature: F-04
+verify: go test ./cmd/quad -run 'TestFlagSwallowsFlag|TestPlanFlagValueIsFlag'
 ---
 # BUG-26 A Flag Can Swallow the Next Flag as Its Value
 
@@ -68,6 +69,6 @@ test asserting exit 64 and that no directory named `--force` is created.
 
 ## 7. Acceptance criteria
 
-- [ ] A flag token is never accepted as a value
-- [ ] The error names both the flag and the token
-- [ ] No directory is created on that input
+- [x] A flag token is never accepted as a value <!-- verify: go test ./cmd/quad -run 'TestFlagSwallowsFlag|TestPlanFlagValueIsFlag' -->
+- [x] The error names both the flag and the token <!-- verify: go test ./cmd/quad -run TestFlagSwallowsFlag -->
+- [x] No directory is created on that input <!-- verify: go test ./cmd/quad -run TestPlanFlagValueIsFlag -->

@@ -53,6 +53,11 @@ func parseGlobals(args []string) (globals, []string, error) {
 			if value == "" {
 				return g, nil, fmt.Errorf("%s needs a value", flag)
 			}
+			// A flag token is never a value (BUG-26): swallowing it would
+			// write a directory named --force and leave the flag unset.
+			if strings.HasPrefix(value, "--") {
+				return g, nil, fmt.Errorf("%s needs a value, got the flag %s", flag, value)
+			}
 			if flag == "--file" {
 				g.file = value
 				g.fileSet = true

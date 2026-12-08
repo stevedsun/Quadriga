@@ -325,6 +325,10 @@ func parsePlanFlags(args []string) (planFlags, []string, error) {
 		if value == "" {
 			return pf, nil, fmt.Errorf("--%s needs a value", name)
 		}
+		// A flag token is never a value (BUG-26).
+		if strings.HasPrefix(value, "--") {
+			return pf, nil, fmt.Errorf("--%s needs a value, got the flag %s", name, value)
+		}
 		pf.setValue(name, value)
 	}
 	return pf, rest, nil
