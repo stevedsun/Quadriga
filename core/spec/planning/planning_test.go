@@ -448,8 +448,8 @@ func TestRequiredArtifactDowngraded(t *testing.T) {
 func TestToolsUnresolved(t *testing.T) {
 	p := build(t)
 	ApplySuggestions(p, &Suggestions{Nodes: []NodeSuggestion{{
-		Node:  "s2",
-		Tools: []string{"python"},
+		Node:   "s2",
+		Tools:  []string{"python"},
 		Skills: []string{"team/review"},
 	}}})
 	if len(eventsOf(p, EventUnresolved)) != 1 {

@@ -81,7 +81,7 @@ type Output struct {
 // step's id: the edge's rationale anchor.
 type InRef struct {
 	Arg      string `json:"arg"`
-	Ref      string `json:"ref"` // $inputs.<id> or $nodes.<id>.out.<name>
+	Ref      string `json:"ref"`  // $inputs.<id> or $nodes.<id>.out.<name>
 	Kind     string `json:"kind"` // "input" | "node"
 	FromStep string `json:"from_step,omitempty"`
 	Artifact string `json:"artifact,omitempty"` // the intake artifact name, before any rename
@@ -96,8 +96,8 @@ type Node struct {
 	Backend          string   `json:"backend,omitempty"` // adapter suggestion or override
 	Model            string   `json:"model,omitempty"`
 	Responsibilities string   `json:"responsibilities,omitempty"` // stage ② text; review only
-	Permissions      []string `json:"permissions,omitempty"`       // must exist in the intake
-	Tools            []string `json:"tools,omitempty"`             // suggestions; the spec takes none until F-08
+	Permissions      []string `json:"permissions,omitempty"`      // must exist in the intake
+	Tools            []string `json:"tools,omitempty"`            // suggestions; the spec takes none until F-08
 	Skills           []string `json:"skills,omitempty"`
 	Outputs          []Output `json:"outputs"`
 	In               []InRef  `json:"in,omitempty"`
@@ -120,7 +120,7 @@ type Input struct {
 type HumanGate struct {
 	Step       string   `json:"step"`
 	Title      string   `json:"title"`
-	Produces   []string `json:"produces"`             // artifact names, as written in the intake
+	Produces   []string `json:"produces"`              // artifact names, as written in the intake
 	ConsumedBy []string `json:"consumed_by,omitempty"` // node ids that read one of them
 }
 
@@ -136,9 +136,9 @@ type Budget struct {
 // Plan is the planning result: the machine-readable shape of plan.json plus
 // everything the renderers need.
 type Plan struct {
-	Name          string          `json:"name"`
-	IntakeDigest  string          `json:"intake_digest"`
-	WeightVersion string          `json:"weight_version"`
+	Name          string           `json:"name"`
+	IntakeDigest  string           `json:"intake_digest"`
+	WeightVersion string           `json:"weight_version"`
 	Verdict       analysis.Verdict `json:"verdict"`
 	Nodes         []Node           `json:"nodes"`
 	Inputs        []Input          `json:"inputs"`
@@ -284,9 +284,4 @@ func (p *Plan) nextStep(id string) string {
 		}
 	}
 	return ""
-}
-
-// machineStep reports whether the step became part of a node.
-func (p *Plan) machineStep(id string) bool {
-	return !p.stepHuman[id]
 }

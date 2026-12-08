@@ -165,14 +165,14 @@ func timeoutOf(n Node, p *Plan) string {
 // The render structs. Field order fixes the YAML order; yaml.v3 sorts map
 // keys, so maps are deterministic too.
 type workflowDoc struct {
-	APIVersion string       `yaml:"apiVersion"`
-	Kind       string       `yaml:"kind"`
-	Metadata   metadataDoc   `yaml:"metadata"`
-	Inputs     []inputDoc   `yaml:"inputs"`
-	Agents     []agentDoc   `yaml:"agents"`
-	Graph      []nodeDoc    `yaml:"graph"`
-	Budget     budgetDoc    `yaml:"budget"`
-	Policies   policiesDoc  `yaml:"policies"`
+	APIVersion string      `yaml:"apiVersion"`
+	Kind       string      `yaml:"kind"`
+	Metadata   metadataDoc `yaml:"metadata"`
+	Inputs     []inputDoc  `yaml:"inputs"`
+	Agents     []agentDoc  `yaml:"agents"`
+	Graph      []nodeDoc   `yaml:"graph"`
+	Budget     budgetDoc   `yaml:"budget"`
+	Policies   policiesDoc `yaml:"policies"`
 }
 
 type metadataDoc struct {
@@ -195,13 +195,13 @@ type agentDoc struct {
 }
 
 type nodeDoc struct {
-	ID      string                `yaml:"id"`
-	Agent   string                `yaml:"agent"`
-	Needs   []string              `yaml:"needs"`
-	In      map[string]string     `yaml:"in"`
-	Out     map[string]outputDoc  `yaml:"out"`
-	Retry   retryDoc              `yaml:"retry"`
-	Timeout string                `yaml:"timeout"`
+	ID      string               `yaml:"id"`
+	Agent   string               `yaml:"agent"`
+	Needs   []string             `yaml:"needs"`
+	In      map[string]string    `yaml:"in"`
+	Out     map[string]outputDoc `yaml:"out"`
+	Retry   retryDoc             `yaml:"retry"`
+	Timeout string               `yaml:"timeout"`
 }
 
 type outputDoc struct {

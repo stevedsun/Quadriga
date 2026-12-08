@@ -12,21 +12,21 @@ import (
 // hard-constraint table (F-04 4.2), is rejected with a plan.rejected event
 // and the skeleton stands.
 type Suggestions struct {
-	Nodes   []NodeSuggestion   `json:"nodes"`
-	Merges  []MergeSuggestion  `json:"merges"`
-	Budget  *BudgetSuggestion  `json:"budget"`
+	Nodes  []NodeSuggestion  `json:"nodes"`
+	Merges []MergeSuggestion `json:"merges"`
+	Budget *BudgetSuggestion `json:"budget"`
 }
 
 // NodeSuggestion fills the structural slots of one planned node.
 type NodeSuggestion struct {
-	Node             string                `json:"node"`
-	Responsibilities string                `json:"responsibilities"`
-	Backend          string                `json:"backend,omitempty"`
-	Model            string                `json:"model,omitempty"`
-	Permissions      []string              `json:"permissions,omitempty"`
-	Tools            []string              `json:"tools,omitempty"`
-	Skills           []string              `json:"skills,omitempty"`
-	Artifacts        []ArtifactSuggestion  `json:"artifacts,omitempty"`
+	Node             string               `json:"node"`
+	Responsibilities string               `json:"responsibilities"`
+	Backend          string               `json:"backend,omitempty"`
+	Model            string               `json:"model,omitempty"`
+	Permissions      []string             `json:"permissions,omitempty"`
+	Tools            []string             `json:"tools,omitempty"`
+	Skills           []string             `json:"skills,omitempty"`
+	Artifacts        []ArtifactSuggestion `json:"artifacts,omitempty"`
 }
 
 // ArtifactSuggestion adds one artifact to a node's outputs.
@@ -489,4 +489,3 @@ func (p *Plan) event(typ, target, reason, format string, args ...any) {
 		Detail: fmt.Sprintf(format, args...),
 	})
 }
-
