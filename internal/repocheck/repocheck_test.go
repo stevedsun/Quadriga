@@ -72,3 +72,26 @@ func TestEveryDocHasFrontMatter(t *testing.T) {
 		}
 	}
 }
+
+// TestMergeVetoClaimRemoved pins BUG-25. The F-03 verdict veto is defined
+// on a whole intake; a merge never re-runs it, and the F-04 document must
+// not promise a check that does not run.
+func TestMergeVetoClaimRemoved(t *testing.T) {
+	src := read(t, "docs/features/F-04-harness-planning.md")
+	for _, claim := range []string{
+		"re-runs the F-03 veto",
+		"F-03 hard vetoes",
+		"F-03 veto rules",
+	} {
+		if strings.Contains(src, claim) {
+			t.Errorf("F-04 still claims %q: no code re-runs the intake-level veto on a merge", claim)
+		}
+	}
+	// The document states what a merge is actually checked for, so a reader
+	// can hold the code to that list.
+	for _, must := range []string{"duplicate artifact name", "cycle", "R2/R6"} {
+		if !strings.Contains(src, must) {
+			t.Errorf("F-04 no longer states the merge check %q", must)
+		}
+	}
+}

@@ -99,8 +99,10 @@ to do and why the layer stopped it. Two details the table implies:
   or skill suggestion is unresolved by construction and stays out of the spec.
 
 An override merge across R2 or R6 is refused without `--force`; with `--force`
-it applies and lands in the audit list. Merging also re-runs the F-03 veto
-rules; both nodes must survive them or the merge is rejected as a suggestion.
+it applies and lands in the audit list. A merge is checked in code for exactly
+what a merge can break: the R2/R6 rules above, a duplicate artifact name
+across the two nodes, and a cycle through a third node. The F-03 verdict veto
+is defined on a whole intake, so it does not re-run on a two-node fragment.
 
 ### 4.3 Attaching rationale
 
@@ -139,11 +141,13 @@ overrides:
 
 Rules: an override always wins. When an override conflicts with a suggestion, the
 tool prints an `override_conflict` warning. It does not accept the override
-silently. A merge re-runs F-01 validation and the F-03 hard vetoes. A user who
-forces a merge across an R2 boundary needs `--force`, and the merge goes into the
-audit log. A drop that would break other nodes' references is refused and names
-the consumers; the user decides what happens to them, the tool does not guess.
-Skills are recorded on the plan and stay out of the spec until F-08 lands.
+silently. A merge re-runs F-01 validation on the merged spec and is checked
+against the same structural rules — R2/R6 boundaries, duplicate artifact names,
+cycles. A user who forces a merge across an R2 boundary needs `--force`, and the
+merge goes into the audit log. A drop that would break other nodes' references
+is refused and names the consumers; the user decides what happens to them, the
+tool does not guess. Skills are recorded on the plan and stay out of the spec
+until F-08 lands.
 
 ### 4.5 Output
 

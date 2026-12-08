@@ -1,11 +1,12 @@
 ---
 id: BUG-25
 kind: bug
-status: open
+status: fixed
 severity: medium
 area: docs/features
 found_in: fdfcf5f
 feature: F-04
+verify: go test ./internal/repocheck -run TestMergeVetoClaimRemoved
 ---
 # BUG-25 The Document Says a Merge Re-Runs the F-03 Vetoes; Nothing Does
 
@@ -66,5 +67,5 @@ with an event. If removed: no test, but the document must not contain the word
 
 ## 7. Acceptance criteria
 
-- [ ] The document and the code describe the same set of merge checks
-- [ ] No sentence claims a check that does not run
+- [x] The document and the code describe the same set of merge checks <!-- verify: go test ./internal/repocheck -run TestMergeVetoClaimRemoved -->
+- [x] No sentence claims a check that does not run <!-- verify: go test ./internal/repocheck -run TestMergeVetoClaimRemoved -->
