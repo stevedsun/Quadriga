@@ -1,11 +1,12 @@
 ---
 id: BUG-23
 kind: bug
-status: open
+status: fixed
 severity: low
 area: core/spec/planning
 found_in: fdfcf5f
 feature: F-04
+verify: go test ./core/spec/planning -run 'TestPlanJSONDeterministic|TestSkeletonDeterministic'
 ---
 # BUG-23 plan.json Is Not Byte-Identical Across Runs
 
@@ -79,5 +80,5 @@ byte-comparison of two runs is enough.
 
 ## 7. Acceptance criteria
 
-- [ ] Two identical runs produce byte-identical `plan.json`
-- [ ] Warnings are ordered by node id
+- [x] Two identical runs produce byte-identical `plan.json` <!-- verify: go test ./core/spec/planning -run TestPlanJSONDeterministic -->
+- [x] Warnings are ordered by node id <!-- verify: go test ./core/spec/planning -run TestPlanJSONDeterministic -->

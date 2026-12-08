@@ -770,3 +770,47 @@ func TestMergeCycleRejected(t *testing.T) {
 		t.Errorf("the merged plan fails --strict: %v", diags)
 	}
 }
+
+// TestPlanJSONDeterministic is BUG-23: the whole plan output, warnings
+// included, is byte-identical across identical runs. Map iteration order
+// must never reach the output.
+func TestPlanJSONDeterministic(t *testing.T) {
+	sugg := &Suggestions{Nodes: []NodeSuggestion{
+		{Node: "s1", Backend: "sug-a"},
+		{Node: "s2", Backend: "sug-b"},
+	}}
+	ovr := &Overrides{Agents: map[string]AgentOverride{
+		"s1": {Backend: "over-a"},
+		"s2": {Backend: "over-b"},
+	}}
+	var wantJSON, wantWarn string
+	for i := 0; i < 20; i++ {
+		p := build(t)
+		ApplySuggestions(p, sugg)
+		if err := ApplyOverrides(p, ovr, false); err != nil {
+			t.Fatalf("override: %v", err)
+		}
+		j, err := json.MarshalIndent(p, "", "  ")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var warns []string
+		for _, w := range p.Warnings {
+			warns = append(warns, w.Message)
+		}
+		got := strings.Join(warns, "\x00")
+		if i == 0 {
+			wantJSON, wantWarn = string(j), got
+			continue
+		}
+		if string(j) != wantJSON {
+			t.Fatalf("run %d produced a different plan.json", i)
+		}
+		if got != wantWarn {
+			t.Fatalf("run %d produced a different warning order:\n%s\n---\n%s", i, wantWarn, got)
+		}
+	}
+	if !strings.Contains(wantWarn, "s1") || !strings.Contains(wantWarn, "s2") {
+		t.Fatalf("expected one conflict warning per node:\n%s", wantWarn)
+	}
+}

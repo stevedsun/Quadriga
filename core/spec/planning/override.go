@@ -56,7 +56,16 @@ func ApplyOverrides(p *Plan, o *Overrides, force bool) error {
 	if o == nil {
 		return nil
 	}
-	for id, ov := range o.Agents {
+	// Agent overrides are a map, and map iteration order is unspecified.
+	// The plan output must be byte-identical across runs (BUG-23), so the
+	// ids are sorted before anything reaches the warnings or the events.
+	ids := make([]string, 0, len(o.Agents))
+	for id := range o.Agents {
+		ids = append(ids, id)
+	}
+	sortStrings(ids)
+	for _, id := range ids {
+		ov := o.Agents[id]
 		n := p.Node(id)
 		if n == nil {
 			return errf("override: the plan has no node %q", id)
