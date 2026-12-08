@@ -264,3 +264,45 @@ func TestExitCodesDocumented(t *testing.T) {
 		}
 	}
 }
+
+// TestFlagSwallowsFlag pins BUG-26: a value flag never takes the next flag
+// token as its value, in either parser and either form.
+func TestFlagSwallowsFlag(t *testing.T) {
+	globalCases := []struct {
+		args []string
+		want string
+	}{
+		{[]string{"--file", "--json"}, "--file needs a value, got the flag --json"},
+		{[]string{"--run-dir", "--no-color"}, "--run-dir needs a value, got the flag --no-color"},
+		{[]string{"--file=--json"}, "--file needs a value, got the flag --json"},
+	}
+	for _, tc := range globalCases {
+		_, _, err := parseGlobals(tc.args)
+		if err == nil {
+			t.Errorf("%v: expected an error", tc.args)
+			continue
+		}
+		if err.Error() != tc.want {
+			t.Errorf("%v: error = %q, want %q", tc.args, err.Error(), tc.want)
+		}
+	}
+
+	planCases := []struct {
+		args []string
+		want string
+	}{
+		{[]string{"--out", "--force"}, "--out needs a value, got the flag --force"},
+		{[]string{"--suggestions", "--overwrite"}, "--suggestions needs a value, got the flag --overwrite"},
+		{[]string{"--out=--force"}, "--out needs a value, got the flag --force"},
+	}
+	for _, tc := range planCases {
+		_, _, err := parsePlanFlags(tc.args)
+		if err == nil {
+			t.Errorf("%v: expected an error", tc.args)
+			continue
+		}
+		if err.Error() != tc.want {
+			t.Errorf("%v: error = %q, want %q", tc.args, err.Error(), tc.want)
+		}
+	}
+}

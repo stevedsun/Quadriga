@@ -43,6 +43,12 @@ func tokens(v float64) string {
 	}
 }
 
+// ParseCost is the exported form of parseCost, for the planning stage (F-04),
+// which derives the budget floor from the same context_cost values the
+// analyzer scored. One reading rule, shared, so the two stages cannot
+// disagree about what "12k" means.
+func ParseCost(s string) float64 { return parseCost(s) }
+
 func trimFloat(s string) string {
 	return strings.TrimSuffix(strings.TrimSuffix(s, "0"), ".")
 }
