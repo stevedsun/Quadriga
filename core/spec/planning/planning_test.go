@@ -719,3 +719,54 @@ func TestSuggestedArtifactRejectedAcrossNodes(t *testing.T) {
 		t.Errorf("the plan must still pass --strict after the rejection: %v", diags)
 	}
 }
+
+// TestMergeCycleRejected is BUG-21: merging two non-adjacent nodes of a
+// chain would make the merged node depend on the middle node while the
+// middle node depends on it. The suggestion is rejected with an event, the
+// override is refused naming the cause, and independent nodes still merge.
+func TestMergeCycleRejected(t *testing.T) {
+	// The fixture is the chain s1 -> s2 -> s3 (plus the s5 tail).
+	p := build(t)
+	ApplySuggestions(p, &Suggestions{Merges: []MergeSuggestion{{Nodes: []string{"s1", "s3"}}}})
+	rej := eventsOf(p, EventRejected)
+	if len(rej) != 1 || rej[0].Reason != "merge_creates_cycle" {
+		t.Fatalf("rejected events = %+v, want one merge_creates_cycle", p.Events)
+	}
+	if !strings.Contains(rej[0].Detail, "s2") {
+		t.Errorf("the event should name the middle node s2: %q", rej[0].Detail)
+	}
+	if got := nodeIDs(p); !reflect.DeepEqual(got, []string{"s1", "s2", "s3", "s5"}) {
+		t.Errorf("a rejected cycle merge changed the graph: %v", got)
+	}
+	if diags := Check(p); spec.HasErrors(diags) {
+		t.Errorf("the plan must still pass --strict after the rejection: %v", diags)
+	}
+
+	// The same merge as an override: refused, with the cause named.
+	p = build(t)
+	err := ApplyOverrides(p, &Overrides{Graph: []GraphOp{{Op: "merge", Nodes: []string{"s1", "s3"}}}}, false)
+	if err == nil || !strings.Contains(err.Error(), "cycle") || !strings.Contains(err.Error(), "s2") {
+		t.Fatalf("err = %v, want a refusal naming the cycle through s2", err)
+	}
+	if got := nodeIDs(p); !reflect.DeepEqual(got, []string{"s1", "s2", "s3", "s5"}) {
+		t.Errorf("a refused cycle merge changed the graph: %v", got)
+	}
+
+	// Two independent nodes (both read the gate artifact, nothing between
+	// them) still merge.
+	doc, issues := intake.Parse("gate.yaml", []byte(gateFixture))
+	if len(issues) > 0 {
+		t.Fatalf("gate fixture has issues: %v", issues)
+	}
+	p2, err := Skeleton(doc, analysis.Analyze(doc))
+	if err != nil {
+		t.Fatalf("Skeleton: %v", err)
+	}
+	ApplySuggestions(p2, &Suggestions{Merges: []MergeSuggestion{{Nodes: []string{"s3", "s4"}}}})
+	if got, want := nodeIDs(p2), []string{"s1", "s3"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("independent merge did not apply: %v (events %+v)", got, p2.Events)
+	}
+	if diags := Check(p2); spec.HasErrors(diags) {
+		t.Errorf("the merged plan fails --strict: %v", diags)
+	}
+}

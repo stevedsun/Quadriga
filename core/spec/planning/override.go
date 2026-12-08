@@ -130,6 +130,13 @@ func applyOverrideMerge(p *Plan, op GraphOp, force bool) error {
 			Detail: fmt.Sprintf("user forced the merge of %q and %q across a %s boundary", a.ID, b.ID, rule),
 		})
 	}
+	// A cycle is a structural break, not a risk the user may force: the
+	// merged spec could not schedule at all. The refusal names the
+	// intermediate node so the user sees the cause, not a diagnostic about
+	// the graph (BUG-21).
+	if through, cyclic := mergeCreatesCycle(p, a, b); cyclic {
+		return errf("override: merging %q and %q would create a cycle through %q", a.ID, b.ID, through)
+	}
 	if err := mergeNodes(p, a, b); err != nil {
 		return err
 	}

@@ -179,6 +179,11 @@ func applyMergeSuggestion(p *Plan, ms MergeSuggestion) {
 			a.ID, b.ID, rule)
 		return
 	}
+	if through, cyclic := mergeCreatesCycle(p, a, b); cyclic {
+		p.reject(joinNodes(ms.Nodes), "merge_creates_cycle",
+			"merging %q and %q would create a cycle through %q; the plan is unchanged", a.ID, b.ID, through)
+		return
+	}
 	if err := mergeNodes(p, a, b); err != nil {
 		p.reject(joinNodes(ms.Nodes), "merge_conflict", "%v", err)
 		return
@@ -247,6 +252,27 @@ func (p *Plan) outputOwner(name string) string {
 		}
 	}
 	return ""
+}
+
+// mergeCreatesCycle reports whether merging a and b would put the merged
+// node and a third node in mutual dependency (BUG-21). The only way a merge
+// creates a cycle is through an intermediate node: one side of the merge
+// consumes c's artifact while c consumes one side's — the merged node would
+// need c and c would need the merged node. The check runs before any
+// mutation, so a refused merge leaves the plan untouched.
+func mergeCreatesCycle(p *Plan, a, b *Node) (through string, cyclic bool) {
+	for i := range p.Nodes {
+		c := &p.Nodes[i]
+		if c.ID == a.ID || c.ID == b.ID {
+			continue
+		}
+		cNeedsMerged := contains(c.Needs, a.ID) || contains(c.Needs, b.ID)
+		mergedNeedsC := contains(a.Needs, c.ID) || contains(b.Needs, c.ID)
+		if cNeedsMerged && mergedNeedsC {
+			return c.ID, true
+		}
+	}
+	return "", false
 }
 
 // crossesHardBoundary reports whether merging a and b would cross an R2
