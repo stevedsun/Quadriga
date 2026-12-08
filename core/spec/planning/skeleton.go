@@ -3,6 +3,7 @@ package planning
 import (
 	"fmt"
 	"math"
+	"strings"
 	"time"
 
 	"github.com/stevedsun/quadriga/core/spec/analysis"
@@ -200,6 +201,7 @@ func Skeleton(doc *intake.Document, rep *analysis.Report) (*Plan, error) {
 	}
 
 	p.addPermissions(in, machine)
+	p.warnIneffectivePermissions(in, machine)
 	p.addBudget(in, machine)
 
 	return p, nil
@@ -395,6 +397,40 @@ func (p *Plan) addPermissions(in *intake.Intake, machine []bool) {
 	}
 	p.Permissions.Default = sortedKeys(inter)
 	p.Permissions.Max = sortedKeys(union)
+}
+
+// warnIneffectivePermissions names every declared permission that cannot
+// take effect in the generated spec. The envelope mirrors the intake
+// exactly — that stays — but the skeleton's network policy denies all
+// egress, so a net:* grant is fiction until the policy vocabulary lands
+// (F-11). The plan says so instead of pretending the grant works. One
+// warning per distinct permission, not per step.
+func (p *Plan) warnIneffectivePermissions(in *intake.Intake, machine []bool) {
+	seen := map[string]bool{}
+	for i, s := range in.Steps {
+		if !machine[i] {
+			continue
+		}
+		for _, perm := range s.Permissions {
+			if perm == "" || seen[perm] {
+				continue
+			}
+			if domain := permDomain(perm); domain == "net" {
+				seen[perm] = true
+				p.warn("ineffective_permission",
+					fmt.Sprintf("step %q declares %q, but the spec's network policy denies all egress; the permission cannot take effect until the policy vocabulary lands (F-11)", s.ID, perm))
+			}
+		}
+	}
+}
+
+// permDomain is the part before the colon (fs in fs:read); a permission
+// without a colon is its own domain.
+func permDomain(perm string) string {
+	if i := strings.IndexByte(perm, ':'); i >= 0 {
+		return perm[:i]
+	}
+	return perm
 }
 
 // addBudget sets the skeleton floor (the estimate) and the initial draft at

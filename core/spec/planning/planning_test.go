@@ -814,3 +814,28 @@ func TestPlanJSONDeterministic(t *testing.T) {
 		t.Fatalf("expected one conflict warning per node:\n%s", wantWarn)
 	}
 }
+
+// TestIneffectivePermissionWarns covers the review question on the
+// permission vocabulary: the skeleton declares the envelope exactly as the
+// intake states it, but a net:* permission cannot take effect while the
+// spec's network policy denies all egress. The plan says so instead of
+// pretending the grant works.
+func TestIneffectivePermissionWarns(t *testing.T) {
+	p := build(t) // s3 declares net:https
+	var found bool
+	for _, w := range p.Warnings {
+		if w.Code != "ineffective_permission" {
+			continue
+		}
+		found = true
+		if !strings.Contains(w.Message, "s3") || !strings.Contains(w.Message, "net:https") {
+			t.Errorf("the warning should name the step and the permission: %q", w.Message)
+		}
+	}
+	if !found {
+		t.Fatalf("no ineffective_permission warning for net:https: %+v", p.Warnings)
+	}
+	if !contains(p.Permissions.Max, "net:https") {
+		t.Errorf("the envelope must still mirror the intake: %v", p.Permissions.Max)
+	}
+}

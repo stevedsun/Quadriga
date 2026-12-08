@@ -80,6 +80,12 @@ say) is adapted and every adaptation is listed in `plan.json` and
 `rationale.md`. The skeleton chooses no harness: every agent carries a
 placeholder adapter until stage ② or an override names one.
 
+The envelope mirrors the intake exactly, including permissions that cannot
+take effect yet: the spec's network policy denies all egress, so a declared
+`net:*` grant raises an `ineffective_permission` warning instead of silently
+working or silently not working. The vocabulary that connects permissions to
+network policy is F-11's to define.
+
 ### 4.2 Hard constraints on model completion
 
 | Constraint | On violation |
