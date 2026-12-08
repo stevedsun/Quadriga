@@ -1,11 +1,12 @@
 ---
 id: BUG-20
 kind: bug
-status: open
+status: fixed
 severity: medium
 area: core/spec/planning
 found_in: fdfcf5f
 feature: F-04
+verify: go test ./core/spec/planning -run 'TestSuggestedArtifactRejectedAcrossNodes|TestRequiredArtifactDowngraded'
 ---
 # BUG-20 A Suggested Artifact Name Can Abort the Whole Plan
 
@@ -89,6 +90,6 @@ renders and still passes `Check`, and assert the suggested artifact is absent.
 
 ## 7. Acceptance criteria
 
-- [ ] A duplicate artifact suggestion is rejected with a `plan.rejected` event
-- [ ] The plan is still written after the rejection
-- [ ] The event names the node that already produces the artifact
+- [x] A duplicate artifact suggestion is rejected with a `plan.rejected` event <!-- verify: go test ./core/spec/planning -run TestSuggestedArtifactRejectedAcrossNodes -->
+- [x] The plan is still written after the rejection <!-- verify: go test ./core/spec/planning -run TestSuggestedArtifactRejectedAcrossNodes -->
+- [x] The event names the node that already produces the artifact <!-- verify: go test ./core/spec/planning -run TestSuggestedArtifactRejectedAcrossNodes -->

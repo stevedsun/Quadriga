@@ -689,3 +689,33 @@ func TestGateArtifactBecomesOneInput(t *testing.T) {
 		t.Errorf("the spec fails --strict: %v", diags)
 	}
 }
+
+// TestSuggestedArtifactRejectedAcrossNodes is BUG-20: a suggested artifact
+// name that another node already produces is rejected as a suggestion, with
+// an event naming the owner. The plan survives; model output never aborts
+// it.
+func TestSuggestedArtifactRejectedAcrossNodes(t *testing.T) {
+	p := build(t)
+	ApplySuggestions(p, &Suggestions{Nodes: []NodeSuggestion{{
+		Node: "s2",
+		Artifacts: []ArtifactSuggestion{
+			{Name: "raw_rows", Format: "json", Schema: "schemas/raw.json", Required: true},
+		},
+	}}})
+
+	rej := eventsOf(p, EventRejected)
+	if len(rej) != 1 || rej[0].Reason != "artifact_exists" {
+		t.Fatalf("rejected events = %+v, want one artifact_exists", p.Events)
+	}
+	if !strings.Contains(rej[0].Detail, "s1") {
+		t.Errorf("the event should name the producing node s1: %q", rej[0].Detail)
+	}
+	for _, o := range p.Node("s2").Outputs {
+		if o.Name == "raw-rows" {
+			t.Error("the rejected artifact was added anyway")
+		}
+	}
+	if diags := Check(p); spec.HasErrors(diags) {
+		t.Errorf("the plan must still pass --strict after the rejection: %v", diags)
+	}
+}

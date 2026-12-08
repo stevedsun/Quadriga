@@ -127,10 +127,14 @@ func applyNodeSuggestion(p *Plan, ns NodeSuggestion) {
 
 	// Row 3: an added required artifact with no schema is downgraded to
 	// optional — a required artifact without a machine-checkable contract is
-	// exactly what F-06 refuses to hand off.
+	// exactly what F-06 refuses to hand off. Uniqueness is global: a name
+	// another node already produces means a second artifact at the same
+	// path, which the re-check would reject — so the suggestion is
+	// rejected here instead, and the plan survives (BUG-20).
 	for _, as := range ns.Artifacts {
-		if n.hasOutput(as.Name) {
-			p.reject(n.ID, "artifact_exists", "node %q already produces %q", n.ID, as.Name)
+		if owner := p.outputOwner(as.Name); owner != "" {
+			p.reject(n.ID, "artifact_exists",
+				"node %q cannot add artifact %q: node %q already produces it", n.ID, as.Name, owner)
 			continue
 		}
 		name := sanitizeID(as.Name, "artifact")
@@ -230,15 +234,19 @@ func (p *Plan) stepPermissions(n *Node) map[string]bool {
 	return m
 }
 
-// hasOutput reports whether the node already produces the artifact name.
-func (n *Node) hasOutput(name string) bool {
+// outputOwner returns the id of the node that already produces the artifact
+// name, or "" when the name is free. Artifact paths are global in the spec
+// (L2.out.duplicate-path), so uniqueness is checked globally too.
+func (p *Plan) outputOwner(name string) string {
 	want := sanitizeID(name, "artifact")
-	for _, o := range n.Outputs {
-		if o.Name == want {
-			return true
+	for _, n := range p.Nodes {
+		for _, o := range n.Outputs {
+			if o.Name == want {
+				return n.ID
+			}
 		}
 	}
-	return false
+	return ""
 }
 
 // crossesHardBoundary reports whether merging a and b would cross an R2
