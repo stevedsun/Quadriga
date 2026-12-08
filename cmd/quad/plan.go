@@ -154,7 +154,7 @@ func cmdPlan(g globals, args []string) int {
 	}
 	for _, w := range writes {
 		if err := os.WriteFile(filepath.Join(outDir, w.name), w.data, 0o644); err != nil {
-			fmt.Fprintf(os.Stderr, "quad plan: cannot write %s: %v\n", filepath.Join(outDir, w.name), err)
+			fmt.Fprintf(os.Stderr, "quad plan: cannot write %s: %v\n", slashPath(filepath.Join(outDir, w.name)), err)
 			return exitUsage
 		}
 	}
@@ -245,12 +245,15 @@ func renderPlan(p *planning.Plan, res *analysis.Report, useColor bool, outDir st
 		fmt.Printf("%s %s: %s\n", ui.yellow("warning"), w.Code, w.Message)
 	}
 
+	// Printed paths always use '/': the next line is a command the user
+	// is meant to run, and the spec path grammar is '/' everywhere (F-01).
+	// A platform-native separator would make it unusable on Windows.
 	wrote := make([]string, len(names))
 	for i, name := range names {
-		wrote[i] = filepath.Join(outDir, name)
+		wrote[i] = slashPath(filepath.Join(outDir, name))
 	}
 	fmt.Printf("wrote %s\n", ui.dim(strings.Join(wrote, ", ")))
-	fmt.Printf("%s\n", ui.dim("next: quad validate --strict --file "+filepath.Join(outDir, "workflow.yaml")))
+	fmt.Printf("%s\n", ui.dim("next: quad validate --strict --file "+slashPath(filepath.Join(outDir, "workflow.yaml"))))
 }
 
 // readSuggestions loads a stage ② completion file. The field set is
@@ -352,4 +355,11 @@ func (pf *planFlags) setValue(name, v string) {
 	case "overrides":
 		pf.overrides = v
 	}
+}
+
+// slashPath renders a path for printed output: forward slashes on every
+// platform, so a printed command or path works identically in the docs, the
+// shell, and a copy-paste.
+func slashPath(p string) string {
+	return filepath.ToSlash(p)
 }
