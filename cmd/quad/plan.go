@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -252,15 +253,20 @@ func renderPlan(p *planning.Plan, res *analysis.Report, useColor bool, outDir st
 	fmt.Printf("%s\n", ui.dim("next: quad validate --strict --file "+filepath.Join(outDir, "workflow.yaml")))
 }
 
-// readSuggestions loads a stage ② completion file.
+// readSuggestions loads a stage ② completion file. The field set is
+// closed, the same rule every other document follows: a model emitting a
+// near-miss field name must fail loudly (BUG-24), because a silently
+// dropped field is the one error a model author can never see.
 func readSuggestions(path string) (*planning.Suggestions, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, fmt.Errorf("cannot read suggestions: %v", err)
 	}
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.DisallowUnknownFields()
 	var s planning.Suggestions
-	if err := json.Unmarshal(data, &s); err != nil {
-		return nil, fmt.Errorf("suggestions: not valid JSON: %v", err)
+	if err := dec.Decode(&s); err != nil {
+		return nil, fmt.Errorf("suggestions: %v", err)
 	}
 	return &s, nil
 }

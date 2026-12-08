@@ -1,11 +1,12 @@
 ---
 id: BUG-24
 kind: bug
-status: open
+status: fixed
 severity: medium
 area: cmd/quad
 found_in: fdfcf5f
 feature: F-04
+verify: go test ./cmd/quad -run 'TestPlanSuggestionsUnknownField|TestPlanSuggestionsAndOverrides'
 ---
 # BUG-24 Unknown Fields in the Suggestions File Are Silently Ignored
 
@@ -71,6 +72,6 @@ unknown field, and assert no output directory is created.
 
 ## 7. Acceptance criteria
 
-- [ ] An unknown field in the suggestions file is an error
-- [ ] The error names the offending field
-- [ ] A valid file still decodes
+- [x] An unknown field in the suggestions file is an error <!-- verify: go test ./cmd/quad -run TestPlanSuggestionsUnknownField -->
+- [x] The error names the offending field <!-- verify: go test ./cmd/quad -run TestPlanSuggestionsUnknownField -->
+- [x] A valid file still decodes <!-- verify: go test ./cmd/quad -run TestPlanSuggestionsAndOverrides -->

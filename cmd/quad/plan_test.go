@@ -246,3 +246,27 @@ func TestPlanJSONOutput(t *testing.T) {
 		t.Errorf("--json output is incomplete: %s", out)
 	}
 }
+
+// TestPlanSuggestionsUnknownField is BUG-24: a misspelled field in the
+// suggestions file is a usage error that names the field, never a silent
+// drop. No output directory is created.
+func TestPlanSuggestionsUnknownField(t *testing.T) {
+	copyFixtures(t)
+	bad := `{"nodes": [{"node": "s1", "permisions": ["net"], "responsibilities": "x"}]}`
+	if err := os.WriteFile("sug-typo.json", []byte(bad), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var code int
+	out := captureOutErr(t, func() {
+		code = run([]string{"plan", "--file", "plannable.yaml", "--out", "out-typo", "--suggestions", "sug-typo.json"})
+	})
+	if code != exitUsage {
+		t.Errorf("exit = %d, want %d (a strict decode is a usage problem):\n%s", code, exitUsage, out)
+	}
+	if !strings.Contains(out, "permisions") {
+		t.Errorf("the error should name the unknown field:\n%s", out)
+	}
+	if _, err := os.Stat("out-typo"); err == nil {
+		t.Error("nothing may be written when the suggestions file is rejected")
+	}
+}
